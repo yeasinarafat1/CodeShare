@@ -4,7 +4,7 @@ CodeShare: a code snippet manager. Next.js App Router, TypeScript, Clerk, Drizzl
 
 ## Start of every session
 
-Read `progress.md`, then the newest file in `task/`, before anything else. If `progress.md` disagrees with the code or `git log`, trust the code and fix the file.
+Read `progress.md`, then `ISSUES.md`, then the newest file in `task/`, before anything else. If `progress.md` disagrees with the code or `git log`, trust the code and fix the file. `ISSUES.md` is where past traps are written down — check it before debugging anything that looks familiar.
 
 ## Rule 1: plan first, then wait
 
@@ -44,6 +44,26 @@ Update it when a plan is created or approved, after each finished step, when som
 - Record decisions and their reasons, and anything that surprised you.
 - Never write secrets or `.env` values.
 - Keep it under about 150 lines. Condense old entries; the details stay in `task/`.
+
+## Rule 3: keep ISSUES.md current
+
+`ISSUES.md` is the running log of real problems and how they were solved, so nobody debugs the same
+trap twice.
+
+- Add an entry **while you are still in the session**, as soon as a problem is understood — a session can
+  stop at any moment. The entry does not need a fix yet: put it under `Open` and move it down later.
+- One entry per problem, five lines, no more: **Symptom** (the exact message or behaviour), **Cause** (the
+  one that turned out to be true), **Fix** (what was actually changed), **Verified** (how you know, or
+  `not verified`), **Where** (paths, commits, migration files).
+- Write what was true, not the first guess. If the first guess was wrong, say so — that is the most
+  useful part of the entry.
+- Only real problems belong here: a bug, a wrong assumption, a failed migration, a misleading error, a
+  tool that was missing, something that needed two attempts. Features, refactors and plans go to
+  `progress.md` and `task/`.
+- Newest first inside each section. Keep it under about 200 lines; condense or delete entries that are
+  no longer interesting, the history stays in `git log`.
+- Never write secrets, keys, `.env` values or full connection strings — host names only.
+- Both this file and `progress.md` are documentation: writing or updating them never needs a plan.
 
 ## Code rules
 

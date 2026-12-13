@@ -2,24 +2,35 @@
 
 ## Current status
 
-**Task 2 (nested folders) — code and migrations written, database steps BLOCKED.** Branch
-`feat/nested-folders` (from `fix/hydration-warning-extensions`). `npx tsc --noEmit` clean,
-`npm run lint` 0 problems, `npm run build` exit 0 with `/folders/[id]` in the route table. Nothing has
-been applied to the database: no baseline row written, no `migrate` run.
+**Task 3 done — the folder migrations are applied to the production database.** Branch
+`feat/nested-folders` is checked out and the dev server on `:3000` (PID 19216) serves it against
+production. Baseline history row (id 6, `c38ebb08…68a2`, `created_at 1797174953085`) inserted, then
+`npx drizzle-kit migrate` applied `0001_saved_snippets_unique` + `0002_folders`. `snippets` stayed
+**34**, `saved_snippets` **0**, `folders` 0, `folder_id` non-null 0, history 8 rows. `tsc` exit 0,
+`lint` clean, `build` exit 0 with `/folders/[id]`. Pre-write data export (no `pg_dump`/`neonctl` here):
+`D:\Web dev\codeshare-db-backup-20261214-005404.json`, outside the repo.
 
-**Task 1 is done** on branch `fix/security-hardening` (not merged, not pushed). Phases A (security),
-B (bugs + lint), C (dependencies) and D (README) are complete. `npx tsc --noEmit` clean,
-`npm run lint` 0 problems, `npm run build` exit 0. No database was touched and no migration was applied.
+**New: `ISSUES.md`** is now the running log of real problems and their fixes (5 open, 17 resolved,
+backfilled from this whole project up to today). `AGENTS.md` gained **Rule 3**, which makes maintaining it
+mandatory during a session, and the session-start line now reads `progress.md` → `ISSUES.md` → newest
+`task/` file.
 
 ## Next step
 
-**Reported "error while creating snippets" — diagnosed, no code change made.** The checkout is on
-`feat/nested-folders` and the dev server on `:3000` serves it, but production Neon still has **no
-`folders` table and no `snippets.folder_id`** (re-checked read-only today: `folders` 0, `folder_id` 0,
-`snippets` 33). So every insert/select that names `folder_id` or `folders` fails — this is issue 7 in
-`task/issues-nested-folders.md`, not a new bug. Unblock without touching the DB by switching to
-`fix/security-hardening` (or `main`) and restarting `npm run dev`; a real fix means approving the
-production `migrate` below.
+1. **User verification — the only open item.** Signed in at `localhost:3000`: create a snippet, create
+   `DSA / Graphs`, nest a third level, move a snippet in and out, open an old shared `/snippets/<slug>`
+   link signed out. Report failures; the dev log is `.dev-server.log`.
+2. Then decide: merge `feat/nested-folders` into `main` and deploy, or keep it local for now.
+3. Housekeeping: `progress.md` is an uncommitted edit on this branch, and two stashes exist from the
+   branch switch (`git stash list`).
+
+## Session history (task 3, kept for the record)
+
+**Switched back to `fix/security-hardening`** (commit `7820e20` on `feat/nested-folders` holds the doc
+changes; `progress.md` copied over as an uncommitted doc edit). `grep -rn folder` over `app lib services
+db components` = **0 hits**, schema matches the live DB, dev server restarted on `:3000` (PID 7640,
+log `.dev-server.log`) — creating snippets works there again. `feat/nested-folders` still needs the
+production `migrate` before it can be used.
 
 **Waiting for the user on three things before the database is touched:**
 1. **No branch tooling**: `neonctl`, `pg_dump`, `psql`, `pg_restore` are all missing and `NEON_API_KEY`
@@ -107,6 +118,15 @@ Open items the user can pick up:
 
 ## Done
 
+- (today) **Issues log + AGENTS.md rule**: created `ISSUES.md` (open: `turbopack.root` warning, npm audit,
+  `createRouteMatcher` deprecation, depth cap not browser-verified, dirty tree; resolved: 17 entries
+  backfilled from `progress.md`, `task/` and `git log` — snippet-create failure, stale migration history,
+  prod schema drift, missing DB tooling, `DrizzleQueryError.cause`, case-only folder duplicates,
+  recursive delete, hydration warning, `auth()` in try/catch, `.env.local` in drizzle config, live Clerk
+  key on localhost, missing `proxy.ts` in the sandbox, two lockfiles, duplicated language list, duplicate
+  saved rows, dead CTAs, unvalidated Server Actions). Added `AGENTS.md` Rule 3 (five-line entry format,
+  write it in-session, docs never need a plan) and `ISSUES.md` to the session-start reads. Docs only —
+  no code, no database, so no build was rerun.
 - (today) **Task 2 — nested folders, code complete** (`feat/nested-folders`): `folders` +
   `snippets.folder_id` in `db/schema.ts` (composite `(…, user_id)` FKs, `restrict`, `NULLS NOT
   DISTINCT`, stored `name_key`); `lib/folders.ts` pure helpers; `lib/actions/folders.ts`
