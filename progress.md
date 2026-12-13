@@ -17,12 +17,15 @@ mandatory during a session, and the session-start line now reads `progress.md` �
 
 ## Next step
 
-1. **User verification — the only open item.** Signed in at `localhost:3000`: create a snippet, create
-   `DSA / Graphs`, nest a third level, move a snippet in and out, open an old shared `/snippets/<slug>`
-   link signed out. Report failures; the dev log is `.dev-server.log`.
-2. Then decide: merge `feat/nested-folders` into `main` and deploy, or keep it local for now.
-3. Housekeeping: `progress.md` is an uncommitted edit on this branch, and two stashes exist from the
-   branch switch (`git stash list`).
+1. **Open the PR — one click left.** Both branches are pushed: `origin/feat/nested-folders` at `061a988`,
+   `origin/fix/security-hardening` at `f2f9f1a`. `gh` is not installed and neither `GITHUB_TOKEN` nor
+   `GH_TOKEN` is set, so the PR body is saved in `task/pr-description.md` and the compare page was opened
+   in the browser — create it from `main...feat/nested-folders` (or use the stacked pair). Install `gh`
+   if PRs should be created from here in future.
+2. **User verification of the folder UI** is the last untested thing: signed in, create a snippet,
+   `DSA / Graphs`, nest a third level, move in and out, old shared `/snippets/<slug>` signed out.
+3. Housekeeping: untracked `.dev-server.log` / `.build.log` (see `ISSUES.md` O5), two stashes to drop,
+   and merge + deploy after review.
 
 ## Session history (task 3, kept for the record)
 

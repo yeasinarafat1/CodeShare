@@ -45,10 +45,10 @@ Newest first inside each section. The maintenance rules live in `AGENTS.md` Rule
 - **Verified:** read-only — `getDepth()` and the depth check in `lib/actions/folders.ts`; no browser proof.
 - **Where:** `lib/actions/folders.ts`, `constant/`.
 
-### O5. Working tree is not clean, and the feature is not shipped
-- **Symptom:** `progress.md` uncommitted, two stashes from a branch switch, `.dev-server.log` / `.build.log` untracked; `feat/nested-folders` not merged or deployed.
-- **Cause:** a branch switch mid-session plus debug logs written to the repo root.
-- **Fix (not applied):** commit the docs, drop the stashes, gitignore the logs, then merge and deploy.
+### O5. Debug logs sit untracked in the repo root
+- **Symptom:** `.dev-server.log` and `.build.log` are untracked in the working tree after every debugging session; two old stashes still exist from a branch switch.
+- **Cause:** `npm run dev > .dev-server.log` was the quickest way to capture server output, and `.gitignore` never learned about it.
+- **Fix (not applied):** add both logs to `.gitignore` (or point them at `%TEMP%`) and drop the stashes. Branches are pushed; the PR itself needs a human click (no `gh` CLI, no token on this machine).
 - **Verified:** `git status --short`, `git stash list`.
 - **Where:** repo root.
 
