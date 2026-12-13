@@ -1,150 +1,174 @@
-
 # 🚀 CodeShare
 
 ![Project Banner](./public/readme/banner.png)
 
-> **A Code Snippet Manager for Competitive Programmers & Developers.**
+> **A code snippet manager for competitive programmers & developers.**
 
-[![Live Demo](https://img.shields.io/badge/🚀_View_Live_Demo-Visit_App-blue?style=for-the-badge)](https://code-share-y.vercel.app) 
+[![Live Demo](https://img.shields.io/badge/🚀_View_Live_Demo-Visit_App-blue?style=for-the-badge)](https://code-share-y.vercel.app)
 [![GitHub](https://img.shields.io/badge/📂_View_Source_Code-GitHub-black?style=for-the-badge)](https://github.com/yeasinarafat1/CodeShare)
 
 ---
 
-## 💡 The Problem & Solution
-As a Competitive Programmer, I often found myself rewriting the same algorithms (Dijkstra, Segment Trees, BFS) or losing track of my old solutions. 
+## 💡 The problem & the solution
 
-**CodeShare** solves this by providing a personal cloud library where developers can:
-1.  **Store** their reusable algorithms with syntax highlighting.
-2.  **Access** them from any device during practice sessions.
-3.  **Share** solutions with peers via public links.
+As a competitive programmer I kept rewriting the same algorithms (Dijkstra, segment trees, BFS) and
+losing track of old solutions.
+
+**CodeShare** is a personal cloud library for reusable code:
+
+1. **Store** snippets with syntax highlighting for 20 languages.
+2. **Access** them from any device.
+3. **Share** a solution with a public link, and **save** other people's snippets for later.
 
 ---
 
 ## 📸 Screenshots
-| **Dashboard** |
 
-![Dashboard Screenshot](./public/readme/overview.png) |  **Code Editor** |![Editor Screenshot](./public/readme/editor.png) 
-
----
-
-## ✨ Key Features
-* **🔐 Secure Auth:** Complete user management via **Clerk** (Social Login + Session Handling).
-* **⚡ High Performance:** Built on **Next.js App Router** with Server Actions for zero-API-latency interactions.
-* **🎨 Developer UX:** Dark-mode enabled interface with **Monaco Editor** (VS Code's engine) for a native coding experience.
-* **🛡️ Type Safety:** Full end-to-end type safety using **TypeScript** and **Drizzle ORM**.
-* **🌍 Global Access:** Snippets are publicly shareable via unique generated slugs.
-## ✨ Key Features
-* **🔐 Secure Auth:** Complete user management via **Clerk** (Social Login + Session Handling).
-* **⚡ High Performance:** Built on **Next.js App Router** with Server Actions for zero-API-latency interactions.
-* **🎨 Developer UX:** Dark-mode enabled interface with **Monaco Editor** (VS Code's engine) for a native coding experience.
-* **🛡️ Type Safety:** Full end-to-end type safety using **TypeScript** and **Drizzle ORM**.
-* **🌍 Global Access:** Snippets are publicly shareable via unique generated slugs.
+| Dashboard | Editor |
+| :---: | :---: |
+| ![Dashboard](./public/readme/overview.png) | ![Editor](./public/readme/editor.png) |
 
 ---
 
-## 🛠 Tech Stack
+## ✨ Features
 
-| Category | Technology | Reason for Choice |
+- **Personal library** — your snippets, newest first, with edit and delete.
+- **Shareable links** — every snippet gets a slug; `/snippets/<slug>` opens for anyone, no account needed.
+- **Save for later** — bookmark someone else's snippet; a bookmark can only be added once.
+- **Monaco editor** — the editor behind VS Code, in dark mode, with copy and download.
+- **20 languages** — JavaScript, TypeScript, Python, Java, C, C++, C#, Go, Rust, PHP, Ruby, Swift,
+  Kotlin, HTML, CSS, SQL, Bash, JSON, Markdown, YAML.
+- **Clerk auth** — social login and session handling, no custom JWTs.
+
+---
+
+## 🛠 Tech stack
+
+| Category | Technology | Why |
 | :--- | :--- | :--- |
-| **Framework** | Next.js 14 (App Router) | For Server Components and SEO-friendly routing. |
-| **Database** | Neon (PostgreSQL) | Serverless Postgres that scales to zero when not in use. |
-| **ORM** | Drizzle | Lightweight, type-safe SQL wrapper (faster than Prisma). |
-| **Auth** | Clerk | Best-in-class security without maintaining custom JWTs. |
-| **Styling** | Tailwind CSS | Rapid UI development and consistent design system. |
-| Category | Technology | Reason for Choice |
-| :--- | :--- | :--- |
-| **Framework** | Next.js 14 (App Router) | For Server Components and SEO-friendly routing. |
-| **Database** | Neon (PostgreSQL) | Serverless Postgres that scales to zero when not in use. |
-| **ORM** | Drizzle | Lightweight, type-safe SQL wrapper (faster than Prisma). |
-| **Auth** | Clerk | Best-in-class security without maintaining custom JWTs. |
-| **Styling** | Tailwind CSS | Rapid UI development and consistent design system. |
+| **Framework** | Next.js 16.5 (App Router) | Server Components, Server Actions, no API layer for mutations. |
+| **UI** | React 19.3 + Tailwind CSS 4.3 | Server-first rendering, utility styling. |
+| **Language** | TypeScript 5.9 (strict) | End-to-end types, including the DB schema. |
+| **Database** | Neon (serverless Postgres) | Scales to zero when idle. |
+| **ORM** | Drizzle ORM 0.45 | Typed SQL, no codegen step. |
+| **Auth** | Clerk 7 | Sessions, social login, middleware helpers. |
+| **Editor** | `@monaco-editor/react` | VS Code's editor, loaded on the client. |
 
 ---
 
+## 📂 Project structure
 
-## 📂 Project Structure
-
-
-```bash
+```text
 codeshare/
-├── app/                  # Next.js App Router
-│   ├── (auth)/           # Route groups for Sign-in/up
-│   ├── snippets/         # Protected snippet routes
-│   └── api/              # Webhooks
-├── db/                   # Database Schema & Migrations
-│   ├── schema.ts         # Drizzle Schema definitions
-├── lib/                  # Shared utilities
-│   ├── actions/          # Server Actions (Mutations)
-├── components/           # Reusable UI Components
-└── drizzle.config.ts     # DB Configuration
-
+├── app/                       # Next.js App Router
+│   ├── layout.tsx             # ClerkProvider, fonts, navbar
+│   ├── page.tsx               # dashboard: "My snippets" + "Saved snippets"
+│   ├── new/page.tsx           # create a snippet
+│   ├── saved/page.tsx         # saved snippets
+│   ├── snippets/
+│   │   ├── page.tsx           # your collection
+│   │   ├── [id]/page.tsx      # shared snippet view (public)
+│   │   └── edit/[id]/page.tsx # edit, owner only
+│   ├── sign-in/[[...sign-in]]/page.tsx
+│   └── sign-up/[[...sign-up]]/page.tsx
+├── components/                # NavBar, SnippetEditor, EditorWrapper, SnipetCard, SnippetActions
+├── constant/
+│   ├── languages.ts           # SUPPORTED_LANGUAGES - single source of truth for the app + DB enum
+│   └── index.ts               # starter snippet per language
+├── db/
+│   ├── schema.ts              # Drizzle schema (snippets, saved_snippets)
+│   └── drizzle.ts             # Neon HTTP client
+├── lib/
+│   ├── actions/snipets.ts     # server actions: create/update/delete/save/remove/list
+│   ├── actions/user.ts        # session user helpers
+│   └── utils.ts               # slug, language colour, file extension, relative time
+├── services/snippetService.ts # thin client-side wrapper over the create action
+├── migrations/                # generated SQL (see the database note below)
+├── proxy.ts                   # Clerk middleware + route protection
+└── drizzle.config.ts          # Drizzle Kit config
 ```
 
-----------
+---
 
-## ⚙️ Getting Started
+## 🔐 Security model
 
-To run this project locally:
+Every Server Action is a public endpoint, so each one:
 
-1.  **Clone the repo**
-    
-    Bash
-    
-    ```
-    git clone https://github.com/yeasinarafat1/CodeShare
+- calls `auth()` itself and returns `Not authenticated` when there is no session;
+- scopes its query to the session user (`and(eq(id, id), eq(user_id, userId))`) — the user id is
+  **never** taken from the client;
+- validates input at runtime against an allow-list of fields (`title`, `language`, `code`) before
+  anything reaches the database.
 
-    cd codeshare
-    
-    ```
-    
-2.  **Install dependencies**
-    
-    Bash
-    
-    ```
-    npm install
-    
-    ```
-    
-3.  **Set up Environment Variables**
-    
-    Create a `.env` file in the root and add your keys:
-    
-    Code snippet
-    
-    ```
-    NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_test_...
-    CLERK_SECRET_KEY=sk_test_...
-    DATABASE_URL=postgresql://...
-    
-    ```
-    
-4.  **Push Database Schema**
-    
-    Bash
-    
-    ```
-    npx drizzle-kit push
-    
-    ```
-    
-5.  **Run the Server**
-    
-    Bash
-    
-    ```
-    npm run dev
-    
-    ```
-    
+Route protection lives in `proxy.ts`: `/sign-in`, `/sign-up` and the shared snippet view
+(`/snippets/<slug>`, one segment only) are public; everything else requires a session.
 
+---
 
+## ⚙️ Getting started
 
+**Requirements:** Node.js **20.9 or newer** (this repo is developed on Node 22) and npm
+(`npm` is the only package manager — `package-lock.json` is the lockfile).
 
-----------
+1. **Clone and install**
+
+   ```bash
+   git clone https://github.com/yeasinarafat1/CodeShare
+   cd codeshare
+   npm install
+   ```
+
+2. **Environment variables** — create `.env.local` in the project root:
+
+   ```dotenv
+   NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_test_...
+   CLERK_SECRET_KEY=sk_test_...
+
+   NEXT_PUBLIC_CLERK_SIGN_IN_URL=/sign-in
+   NEXT_PUBLIC_CLERK_SIGN_UP_URL=/sign-up
+   NEXT_PUBLIC_CLERK_SIGN_IN_FALLBACK_REDIRECT_URL=/
+   NEXT_PUBLIC_CLERK_SIGN_UP_FALLBACK_REDIRECT_URL=/
+
+   DATABASE_URL=postgresql://user:password@host/db?sslmode=require
+   ```
+
+3. **Create the database schema** — this writes to the database in `DATABASE_URL`:
+
+   ```bash
+   npm run db:push
+   ```
+
+   `db:push` runs `drizzle-kit generate` then `drizzle-kit migrate`. `migrations/` also contains a
+   baseline SQL file; a database that was created with `drizzle-kit push` before that baseline
+   exists should be updated with `push`, not `migrate`, so the baseline is not replayed.
+
+4. **Run it**
+
+   ```bash
+   npm run dev
+   ```
+
+   The app is on <http://localhost:3000>.
+
+---
+
+## 📜 Scripts
+
+| Command | What it does |
+| :--- | :--- |
+| `npm run dev` | Start the dev server. |
+| `npm run build` | Production build. |
+| `npm start` | Serve the production build. |
+| `npm run lint` | ESLint (flat config, `eslint.config.mjs`). |
+| `npm run db:push` | Generate + apply migrations. **Touches the real database.** |
+
+---
 
 ## 🧑‍💻 Author
 
-**Yeasin Arafat** _Full Stack Developer & Competitive Programmer_ [LinkedIn Profile](https://www.linkedin.com/in/yeasinarafat27) | [GitHub Profile](https://github.com/yeasinarafat1)
+**Yeasin Arafat** — Full Stack Developer & Competitive Programmer
+[LinkedIn](https://www.linkedin.com/in/yeasinarafat27) · [GitHub](https://github.com/yeasinarafat1)
 
+## 📄 License
 
+MIT — see [LICENSE](./LICENSE).
