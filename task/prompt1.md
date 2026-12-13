@@ -1,6 +1,7 @@
 # Task 1: Security hardening, bug fixes, and dependency upgrades
 
-Status: waiting for approval
+Status: approved — A (security) and B (bugs) committed and verified; C0 and C1 (dependencies) installed and verified.
+C2–D are **not started**: waiting for your go-ahead (you said: no more code changes until this file is updated).
 
 ## Request
 
@@ -113,55 +114,68 @@ Also: two lockfiles exist (`package-lock.json` from npm, and a stale `bun.lock`)
 
 ### Phase A — security (commit 1, branch `fix/security-hardening`)
 
-- [ ] A1. `lib/actions/snipets.ts`: `createSnippet` — `auth()` already implied via `getUserDetails()`; add runtime validation (title ≤ 500 chars, trimmed non-empty, `language` in an explicit allowed array, code non-empty) and keep picking fields explicitly.
-- [ ] A1a. `createSnippet` and `updateSnippet` share one `parseSnippetInput` validator in `lib/actions/snipets.ts` so the allowed-field list and runtime checks cannot drift apart.
-- [ ] A2. `getAllSnippets()` — drop the `userId` parameter, call `auth()` inside, filter `eq(snippets.user_id, userId)`, `orderBy(desc(snippets.createdAt))`. Update the two callers `app/page.tsx:13`, `app/snippets/page.tsx:14`.
-- [ ] A3. `deleteSnippet(id)` — `auth()`, then `delete ... where and(eq(id), eq(user_id, userId))` + `.returning()`; return "not found" when 0 rows. Fix revalidate paths.
-- [ ] A4. `updateSnippet(id, data)` — signature stays exactly `updateSnippet(id: string, data: { title?, language?, code? })`. `auth()` first, then: reject any key other than `title`, `language`, `code`; validate each at runtime (non-empty string, `title` trimmed and ≤ 500 chars, `code` non-empty, `language` in the allowed array) and reject an empty patch. Build the `.set()` object field by field from those three only, `where and(eq(id), eq(user_id, userId))`, `.returning()`, fix `revalidatePath` to `/snippets/${slug}` + `/snippets`.
-- [ ] A5. `saved_snippet(id)` — reject when unauthenticated or when the snippet is the caller's own; `revalidatePath("/saved")` + `"/"`.
-- [ ] A6. `getSavedSnippetsWithDetails()` — return an empty list (or `{success:false}`) when unauthenticated instead of querying with `''`.
-- [ ] A7. `checkIfSnippetSaved(id)` — remove the `console.log` and the `|| ''`.
-- [ ] A8. `getSnippetBySlug(slug)` — reject slugs that don't match `^[A-Za-z0-9_-]{1,64}$`.
-- [ ] A9. `proxy.ts` — replace `/snippet(.*)` (matches nothing) with routes that describe intent:
+- [x] A1. `lib/actions/snipets.ts`: `createSnippet` — `auth()` already implied via `getUserDetails()`; add runtime validation (title ≤ 500 chars, trimmed non-empty, `language` in an explicit allowed array, code non-empty) and keep picking fields explicitly.
+- [x] A1a. `createSnippet` and `updateSnippet` share one `parseSnippetInput` validator in `lib/actions/snipets.ts` so the allowed-field list and runtime checks cannot drift apart.
+- [x] A2. `getAllSnippets()` — drop the `userId` parameter, call `auth()` inside, filter `eq(snippets.user_id, userId)`, `orderBy(desc(snippets.createdAt))`. Update the two callers `app/page.tsx:13`, `app/snippets/page.tsx:14`.
+- [x] A3. `deleteSnippet(id)` — `auth()`, then `delete ... where and(eq(id), eq(user_id, userId))` + `.returning()`; return "not found" when 0 rows. Fix revalidate paths.
+- [x] A4. `updateSnippet(id, data)` — signature stays exactly `updateSnippet(id: string, data: { title?, language?, code? })`. `auth()` first, then: reject any key other than `title`, `language`, `code`; validate each at runtime (non-empty string, `title` trimmed and ≤ 500 chars, `code` non-empty, `language` in the allowed array) and reject an empty patch. Build the `.set()` object field by field from those three only, `where and(eq(id), eq(user_id, userId))`, `.returning()`, fix `revalidatePath` to `/snippets/${slug}` + `/snippets`.
+- [x] A5. `saved_snippet(id)` — reject when unauthenticated or when the snippet is the caller's own; `revalidatePath("/saved")` + `"/"`.
+- [x] A6. `getSavedSnippetsWithDetails()` — return an empty list (or `{success:false}`) when unauthenticated instead of querying with `''`.
+- [x] A7. `checkIfSnippetSaved(id)` — remove the `console.log` and the `|| ''`.
+- [x] A8. `getSnippetBySlug(slug)` — reject slugs that don't match `^[A-Za-z0-9_-]{1,64}$`.
+- [x] A9. `proxy.ts` — replace `/snippet(.*)` (matches nothing) with routes that describe intent:
   - public: `/sign-in(.*)`, `/sign-up(.*)`, and the **shared snippet view only** — one segment after `/snippets`, i.e. `/snippets/:slug` (`/snippets/abc123`), not two.
   - protected: everything else, including `/`, `/new`, `/saved`, `/snippets`, `/snippets/edit/:slug`, and server-action POSTs.
   - keep the existing static-file/`_next` exclusions in `config.matcher` untouched, and confirm `/snippets/edit/x` does not match the public pattern.
-- [ ] A10. `db/drizzle.ts` — throw a clear error when `DATABASE_URL` is missing instead of `!`; drop the redundant `dotenv` call in Next runtime (keep it in `drizzle.config.ts`).
-- [ ] A11. Run `npx tsc --noEmit` and `npm run lint`; commit as one concern.
+- [x] A10. `db/drizzle.ts` — throw a clear error when `DATABASE_URL` is missing instead of `!`; drop the redundant `dotenv` call in Next runtime (keep it in `drizzle.config.ts`).
+- [x] A11. Run `npx tsc --noEmit` and `npm run lint`; commit as one concern.
 
 ### Phase B — bugs (commit 2)
 
-- [ ] B1. **No new `/explore` route** — remove the dead links instead (there is no community feed in this app):
+- [x] B1. **No new `/explore` route** — remove the dead links instead (there is no community feed in this app):
   - `app/page.tsx` saved-empty state: "Explore Snippets" → `/explore` becomes "Create New Snippet" → `/new`.
   - `app/saved/page.tsx`: drop the header "Explore More" button and point the empty-state CTA at `/new`.
   - Remove the now-unused `Search` import and any "from the community" copy that promised a feed.
   - No `/explore` route is created (rule 23: no new routes); nothing else links to it afterwards — verified with a grep for `explore`.
-- [ ] B2. `SnippetEditor.tsx`: remove `@ts-ignore`; type `language` as the schema enum and validate on load.
-- [ ] B3. Align `app/types.ts` (`SupportedLanguage` + `constant/index.ts` samples) with the DB enum by deriving it from `db/schema.ts` instead of re-declaring it.
-- [ ] B4. Show newest snippets first everywhere: `getAllSnippets` → `orderBy(desc(snippets.createdAt))` (done with A2), `getSavedSnippetsWithDetails` stays on `desc(savedAt)`. No ascending order left in the codebase.
-- [ ] B5. `NavBar.tsx` — both the targets and the highlight are wrong today ("New Snippet" highlights on `/`, "Browse" links to `/` but tests `isActive('/browse')`):
+- [x] B2. `SnippetEditor.tsx`: remove `@ts-ignore`; type `language` as the schema enum and validate on load.
+- [x] B3. Align `app/types.ts` (`SupportedLanguage` + `constant/index.ts` samples) with the DB enum by deriving it from `db/schema.ts` instead of re-declaring it.
+- [x] B4. Show newest snippets first everywhere: `getAllSnippets` → `orderBy(desc(snippets.createdAt))` (done with A2), `getSavedSnippetsWithDetails` stays on `desc(savedAt)`. No ascending order left in the codebase.
+- [x] B5. `NavBar.tsx` — both the targets and the highlight are wrong today ("New Snippet" highlights on `/`, "Browse" links to `/` but tests `isActive('/browse')`):
   - "New Snippet" → `/new`, active when `pathname === '/new'`.
   - "Browse" → `/snippets` (the existing collection page), active when `pathname === '/snippets'` or starts with `/snippets/` except `/snippets/edit`.
   - Keep the existing styles; only the `href` + `isActive` conditions change. `UserButton` untouched.
-- [ ] B6. Copy fix in `app/snippets/[id]/page.tsx` / `app/page.tsx` so labels don't promise a community feed.
-- [ ] B7. `components/SnipetCard.tsx` — the unsave confirmation reuses the delete dialog, so removing a bookmark says "Delete Snippet", shows the red `AlertTriangle`, and warns "This action cannot be undone". Give it its own wording when `showUnsave` is set: `BookmarkX` icon, "Remove from Saved", "Remove \"<title>\" from your saved snippets? The snippet itself is not deleted, and you can save it again later.", confirm button "Remove" (already correct), cancel unchanged. Delete path keeps its current copy.
-- [ ] B8. Prevent duplicate saves, in two layers (schema file only — no migration is applied):
+- [x] B6. Copy fix in `app/snippets/[id]/page.tsx` / `app/page.tsx` so labels don't promise a community feed.
+- [x] B7. `components/SnipetCard.tsx` — the unsave confirmation reuses the delete dialog, so removing a bookmark says "Delete Snippet", shows the red `AlertTriangle`, and warns "This action cannot be undone". Give it its own wording when `showUnsave` is set: `BookmarkX` icon, "Remove from Saved", "Remove \"<title>\" from your saved snippets? The snippet itself is not deleted, and you can save it again later.", confirm button "Remove" (already correct), cancel unchanged. Delete path keeps its current copy.
+- [x] B8. Prevent duplicate saves, in two layers (schema file only — no migration is applied):
   - code: `saved_snippet(id)` is idempotent — `select` the existing `(user_id, snippet_id)` row first and return `{ success: true }` if present; otherwise insert with `.onConflictDoNothing()`. Same guard in `SnippetActions.tsx` (`disabled` while `isSaving`, already keyed off state) is left as-is.
   - schema: add `.unique()` on `(user_id, snippet_id)` to `db/schema.ts` and generate the migration file. **The migration is generated only; nothing is pushed or applied without a separate approval from you.**
-- [ ] B9. Lint clean: run `npm run lint` and fix **every** error and warning, not just the ones from files touched above (this codebase has never been linted with the current config, so expect real findings — unused vars, `<a>` vs `<Link>`, `react-hooks` deps, `@next/next/no-img-element`). No `eslint-disable` comments, no rules turned off in `eslint.config.mjs` to silence a finding; if one finding genuinely can't be fixed without a redesign, list it in the Result section and ask. Target: `npm run lint` exits 0 with zero problems.
-- [ ] B10. Run `npx tsc --noEmit`, `npm run lint`, `npm run build`; commit.
+- [x] B9. Lint clean: run `npm run lint` and fix **every** error and warning, not just the ones from files touched above (this codebase has never been linted with the current config, so expect real findings — unused vars, `<a>` vs `<Link>`, `react-hooks` deps, `@next/next/no-img-element`). No `eslint-disable` comments, no rules turned off in `eslint.config.mjs` to silence a finding; if one finding genuinely can't be fixed without a redesign, list it in the Result section and ask. Target: `npm run lint` exits 0 with zero problems.
+- [x] B10. Run `npx tsc --noEmit`, `npm run lint`, `npm run build`; commit.
 
 ### Phase C — dependencies (commits 3+)
 
 Rule for this whole phase: **one group at a time.** After each group: `npx tsc --noEmit`, `npm run lint`, `npm run build` must all pass before the next group starts. Never batch two majors in one install or one commit. If a group fails and cannot be fixed mechanically, revert that group and report.
 
-- [ ] C0. One package manager: delete the stale `bun.lock`, keep `package-lock.json`. Add `"packageManager": "npm@10.9.3"` to `package.json` so nobody is tempted to re-add a Bun lockfile. From here on only `npm install`, never `bun install`.
-- [ ] C1. Same-major set at `latest`: `next`+`eslint-config-next` 16.5.1, `react`/`react-dom` 19.3.1, `@clerk/nextjs` 6.39.12, `@clerk/themes` 2.4.57, `@neondatabase/serverless` 1.2.2, `drizzle-orm` 0.45.4, `drizzle-kit` 0.31.11, `pg` 8.23.1, `tailwindcss`+`@tailwindcss/postcss` 4.3.5, `@types/react` 19.3.3, `@types/react-dom` 19.3.0, `@types/node` **22.20.8** (not 26). **`typescript` stays 5.9.3** (see table). Verify `tsc`/`lint`/`build`, one commit.
-- [ ] C2. For **every** major below, in this order, one package per commit — and each one starts by reading the package's official migration guide, then applying the code changes it requires, using the official codemod where the guide names one:
-  1. `@clerk/nextjs` 6 → 7.15.0 — read the Clerk v7 upgrade guide; run Clerk's official upgrade tool/codemod if the guide provides one, otherwise migrate by hand. Expected touch points: `clerkMiddleware` / `auth()` / `auth.protect()` in `proxy.ts` and `lib/actions/*.ts`, `ClerkProvider` in `app/layout.tsx`, catch-all sign-in/up pages, `UserButton` in `NavBar.tsx`. Cross-check the installed version's docs before writing code.
-  2. `lucide-react` 0.556 → 1.91.0 — no codemod; after install, let `tsc` list the broken imports (`Copy`, `Check`, `FileCode`, `Edit2`, `Trash2`, `AlertTriangle`, `BookmarkX`, `Hash`, `List`, `Code2`, `Plus`, `Clock`, `Code`, `Save`, `Loader2`, `Type`, `Share2`, `Download`, `BookmarkCheck`, `Search`, `ArrowLeft`, `Bookmark`) and swap to the v1 names.
-  3. `eslint` 9 → 10.17.0 — config is already flat, so no `@eslint/migrate-config` run is expected; read the v10 release notes for removed APIs and fix `eslint.config.mjs`/plugin usage if needed. `eslint-config-next` must be on 16.5.1 first.
-  4. `dotenv` 17 → 18.0.10 — read the v18 changelog and adapt `drizzle.config.ts` (the only remaining call site after A10).
+- [x] C0. One package manager: delete the stale `bun.lock`, keep `package-lock.json`. Add `"packageManager": "npm@10.9.3"` to `package.json` so nobody is tempted to re-add a Bun lockfile. From here on only `npm install`, never `bun install`.
+- [x] C1. Same-major set at `latest`: `next`+`eslint-config-next` 16.5.1, `react`/`react-dom` 19.3.1, `@clerk/nextjs` 6.39.12, `@clerk/themes` 2.4.57, `@neondatabase/serverless` 1.2.2, `drizzle-orm` 0.45.4, `drizzle-kit` 0.31.11, `pg` 8.23.1, `tailwindcss`+`@tailwindcss/postcss` 4.3.5, `@types/react` 19.3.3, `@types/react-dom` 19.3.0, `@types/node` **22.20.8** (not 26). **`typescript` stays 5.9.3** (see table). Verify `tsc`/`lint`/`build`, one commit.
+- [ ] C2. One major per commit. The guides were already read this session; the findings are below, so execution is mechanical rather than exploratory.
+
+  **1. `@clerk/nextjs` 6.39.12 → 7.15.0 (commit 5)**
+  - Guide: Clerk's official upgrade guides (`docs.clerk.com/guides/development/upgrading/upgrade-guides/*`). Clerk ships an **upgrade CLI/codemod** — the guides refer to "the upgrade CLI" not fixing `.astro` files — so step one is `npx @clerk/upgrade`, then re-check the v7 guide for anything the codemod left.
+  - The two breaking changes the docs already spell out are both non-issues here: `auth().protect()` → `await auth.protect()` (our `proxy.ts` already awaits it), and `SignedIn`/`SignedOut`/`Protect` → `Show` (B9 deleted those unused imports from `app/layout.tsx`). Third one: `appearance={{ baseTheme: __experimental_simple }}` → `appearance={{ theme: 'simple' }}` — not used.
+  - Expected touch points: `proxy.ts` (`clerkMiddleware`, `createRouteMatcher`, `auth.protect`), `app/layout.tsx` (`ClerkProvider`), `app/sign-in/[[...sign-in]]/page.tsx`, `app/sign-up/[[...sign-up]]/page.tsx`, `components/NavBar.tsx` (`UserButton`), `lib/actions/user.ts` (`auth`, `currentUser`).
+
+  **2. `lucide-react` 0.556.0 → 1.91.0 (commit 6)**
+  - Guide: `lucide.dev/guide/react/migration` ("Migration from v0") + `lucide.dev/guide/version-1`. The only documented removals in v1 are the **brand icons** (Github, Twitter/X, Figma, Slack, Instagram, LinkedIn, Facebook, Codepen, Codesandbox, Dribbble, Framer, Gitlab, Pocket, Chromium, `RailSymbol`) and the UMD build. This app imports none of them.
+  - No codemod exists for lucide. After install, `tsc` is the check. The 24 icons in use: `AlertTriangle, ArrowLeft, Bookmark, BookmarkCheck, BookmarkX, Check, Clock, Code, Code2, Copy, Download, Edit2, FileCode, Hash, List, Loader2, Plus, Save, Share2, Trash2, Type, UserButton(Clerk), FileCode`.
+  - Watch two aliases: `Edit2` (renamed to `Pen`) and `AlertTriangle` (renamed to `TriangleAlert`). If v1 dropped the aliases, swap to the new names — that is a mechanical rename, not a redesign.
+
+  **3. `eslint` 9.39.5 → 10.17.0 (commit 7)**
+  - Guide: ESLint v10 release notes/migration guide. `eslint.config.mjs` is already flat config, so no `@eslint/migrate-config` run is expected. `eslint-config-next` is already on 16.5.1. Expected code change: none; if a plugin in the Next config set is not v10-ready, that is C3 (stop and report).
+
+  **4. `dotenv` 17.2.3 → 18.0.10 (commit 8)**
+  - Guide: dotenv v18 changelog (breaking changes are around its API/logging). Only one call site remains after A10: `drizzle.config.ts` (`config({ path: '.env' })`).
+  - Note found while generating the migration: `.env` contains no `DATABASE_URL` (it lives in `.env.local`), so `drizzle.config.ts` cannot resolve its URL from `.env`. Fixing that path is part of this step — a one-line path change, no credential is read aloud.
 - [ ] C3. If a major needs more than a mechanical change (a redesign, a dropped API with no replacement, or a plugin that hasn't shipped v10 support), stop and report before continuing.
 - [ ] C4. Final `npx tsc --noEmit` + `npm run lint` + `npm run build`, and `npm outdated` should then show only `typescript` (blocked, with reason).
 
@@ -208,6 +222,29 @@ Rule for this whole phase: **one group at a time.** After each group: `npx tsc -
 - Per group in Phase C: `npx tsc --noEmit`, `npm run lint`, `npm run build` before moving on; final run over everything at the end.
 - `npm outdated` at the end should list only `typescript` (blocked by `eslint-config-next`'s `<6.1.0` peer) — anything else still listed is unfinished.
 - README claims re-checked against the code: version numbers, route tree, env var names, npm scripts.
+
+## Result (in progress — through C1)
+
+Branch `fix/security-hardening`.
+
+| Commit | Contents |
+|---|---|
+| `29d2025` | `AGENTS.md`, this plan, `progress.md` |
+| `84e7e72` | **Phase A, security** |
+| `3e7c33f` | **Phase B, bugs + lint** |
+| (uncommitted) | **C0/C1**, dependency install |
+
+**Phase A — done.** Every snippet action calls `auth()` itself and filters `and(eq(id), eq(user_id, userId))` in the query; `getAllSnippets()` lost its `userId` parameter (no client id anywhere); the `''` owner fallback is gone from `saved_snippet` / `remove_saved_snippet` / `getSavedSnippetsWithDetails`; `createSnippet`/`updateSnippet` share `parseSnippetInput`, which rejects unknown keys and validates title/language/code at runtime; `proxy.ts` public routes are exactly the sign-in/up screens plus the single-segment shared snippet view; `db/drizzle.ts` throws a clear error instead of `!`.
+
+**Phase B — done.** Dead `/explore` CTAs removed and pointed at `/new`; NavBar targets/highlight fixed; unsave dialog has its own wording; one language list (`constant/languages.ts`) drives the `pgEnum`, the editor and the validator, with starter snippets for the 7 previously missing languages; `saved_snippets` unique `(user_id, snippet_id)` added to the schema plus `migrations/0000_volatile_whirlwind.sql` (**generated only, never applied**), and `saved_snippet` is idempotent; `auth()` moved out of `try/catch` and the three session pages are `force-dynamic`.
+
+**C0/C1 — done.** `bun.lock` deleted, `packageManager: npm@10.9.3` pinned; `next 16.0.10→16.5.1`, `eslint-config-next 16.0.8→16.5.1`, `react/react-dom 19.2.1→19.3.1`, `@clerk/nextjs 6.36.1→6.39.12`, `@clerk/themes 2.4.43→2.4.57`, `@neondatabase/serverless 1.2.0→1.2.2`, `drizzle-orm 0.45.1→0.45.4`, `drizzle-kit 0.31.8→0.31.11`, `pg 8.16.3→8.23.1`, `tailwindcss`/`@tailwindcss/postcss 4.1.17→4.3.5`, `@types/react 19.2.7→19.3.3`, `@types/react-dom 19.2.3→19.3.0`, `@types/node 20.19.26→22.20.8`. `typescript` stays 5.9.3 (see the table).
+
+**Verified after each phase:** `npx tsc --noEmit` clean, `npm run lint` **0 problems** (was 3 errors + 11 warnings), `npm run build` exit 0 with the route table showing `/`, `/saved`, `/snippets`, `/snippets/[id]`, `/snippets/edit/[id]`, sign-in/up as dynamic.
+
+**Not yet verified:** the migration was not applied (no DB touched); no browser run of the auth/ownership paths yet — the route and action checks in "How it will be verified" are still open; C2–D not started.
+
+**Seen and deliberately out of scope:** `npm install` reports 18 advisories (1 critical) from the tree as it stands; `npm audit` was not run and `audit fix --force` was not used (it would violate the no-`--force` rule). Say the word and I will triage them separately.
 
 ## Not included
 
