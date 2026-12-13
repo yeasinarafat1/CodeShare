@@ -46,12 +46,26 @@ async function currentUserId(): Promise<string | null> {
   return userId ?? null;
 }
 
-/** Postgres SQLSTATE from a driver error, without trusting its shape. */
+/**
+ * Postgres SQLSTATE from a driver error, without trusting its shape.
+ * Drizzle wraps driver failures in a DrizzleQueryError whose own `code` is
+ * undefined — the SQLSTATE lives on `cause` — so the chain is walked.
+ */
 function errorCode(error: unknown): string | null {
-  if (typeof error === "object" && error !== null && "code" in error) {
-    const code = (error as { code?: unknown }).code;
-    return typeof code === "string" ? code : null;
+  let current: unknown = error;
+
+  for (let depth = 0; depth < 5 && current; depth += 1) {
+    if (typeof current === "object" && current !== null) {
+      const code = (current as { code?: unknown }).code;
+      if (typeof code === "string") return code;
+
+      current = (current as { cause?: unknown }).cause;
+      continue;
+    }
+
+    return null;
   }
+
   return null;
 }
 
@@ -278,12 +292,11 @@ export async function createFolder(input: unknown): Promise<ActionResult<FolderN
       }
     }
 
+    // Case-insensitive: "dsa" must not be created beside "DSA".
     const wanted = parsedName.name.toLowerCase();
     const duplicate = allFolders.some(
       (folder) =>
-        folder.parent_id === parentId &&
-        folder.name === parsedName.name &&
-        folder.name.toLowerCase() === wanted
+        folder.parent_id === parentId && folder.name.toLowerCase() === wanted
     );
     if (duplicate) {
       return {

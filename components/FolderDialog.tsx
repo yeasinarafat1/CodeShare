@@ -42,6 +42,9 @@ const FolderDialog: React.FC<FolderDialogProps> = ({
   const [name, setName] = useState(folder?.name ?? '');
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  // Deleting a folder with contents is two steps: the first attempt is refused by
+  // the action, and only then is the explicit "delete everything inside" offered.
+  const [notEmpty, setNotEmpty] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
 
@@ -67,6 +70,7 @@ const FolderDialog: React.FC<FolderDialogProps> = ({
     if (pending) return;
     setOpen(false);
     setError(null);
+    setNotEmpty(false);
     triggerRef.current?.focus();
   }
 
@@ -107,6 +111,8 @@ const FolderDialog: React.FC<FolderDialogProps> = ({
       const result = await deleteFolder(folder.id, { recursive });
       if (!result.success) {
         setError(result.error);
+        // A refused non-recursive delete is what unlocks the recursive path.
+        setNotEmpty(!recursive);
         return;
       }
       setOpen(false);
@@ -134,6 +140,7 @@ const FolderDialog: React.FC<FolderDialogProps> = ({
           event.preventDefault();
           event.stopPropagation();
           setError(null);
+          setNotEmpty(false);
           setName(folder?.name ?? '');
           setPending(false);
           setOpen(true);
@@ -225,15 +232,27 @@ const FolderDialog: React.FC<FolderDialogProps> = ({
               </button>
 
               {mode === 'delete' ? (
-                <button
-                  type="button"
-                  onClick={() => remove(true)}
-                  disabled={pending}
-                  className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-red-600 px-4 py-2.5 font-medium text-white transition-colors hover:bg-red-500 disabled:opacity-50"
-                >
-                  {pending && <Loader2 className="animate-spin" size={16} />}
-                  {pending ? 'Deleting...' : 'Delete'}
-                </button>
+                <div className="flex flex-1 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => remove(false)}
+                    disabled={pending}
+                    className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-red-600 px-4 py-2.5 font-medium text-white transition-colors hover:bg-red-500 disabled:opacity-50"
+                  >
+                    {pending && <Loader2 className="animate-spin" size={16} />}
+                    {pending ? 'Deleting...' : 'Delete'}
+                  </button>
+                  {notEmpty && (
+                    <button
+                      type="button"
+                      onClick={() => remove(true)}
+                      disabled={pending}
+                      className="flex flex-1 items-center justify-center gap-2 rounded-lg border border-red-500/40 bg-red-500/15 px-4 py-2.5 font-medium text-red-200 transition-colors hover:bg-red-500/25 disabled:opacity-50"
+                    >
+                      Delete all
+                    </button>
+                  )}
+                </div>
               ) : (
                 <button
                   type="button"
