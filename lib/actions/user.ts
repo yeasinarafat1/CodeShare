@@ -2,23 +2,37 @@
 
 import { auth, currentUser } from '@clerk/nextjs/server'
 
-export async function getUserDetails() {
+export interface AuthenticatedUser {
+  id: string
+  email: string | undefined
+  firstName: string | null
+  lastName: string | null
+  fullName: string
+  username: string | null
+  imageUrl: string
+  createdAt: number
+  updatedAt: number
+}
+
+export type UserDetailsResult =
+  | { success: true; user: AuthenticatedUser }
+  | { success: false; error: string }
+
+export async function getUserDetails(): Promise<UserDetailsResult> {
   try {
-    // Get the auth object with userId
+    // Read the session server-side; never trust a user id from the client.
     const { userId } = await auth()
-    
+
     if (!userId) {
-      return { error: 'Not authenticated', user: null }
+      return { success: false, error: 'Not authenticated' }
     }
 
-    // Get the full user object with all details
     const user = await currentUser()
-    
+
     if (!user) {
-      return { error: 'User not found', user: null }
+      return { success: false, error: 'User not found' }
     }
 
-    // Return formatted user data
     return {
       success: true,
       user: {
@@ -31,17 +45,16 @@ export async function getUserDetails() {
         imageUrl: user.imageUrl,
         createdAt: user.createdAt,
         updatedAt: user.updatedAt,
-        // Add any other fields you need
-      }
+      },
     }
   } catch (error) {
     console.error('Error fetching user details:', error)
-    return { error: 'Failed to fetch user details', user: null }
+    return { success: false, error: 'Failed to fetch user details' }
   }
 }
 
-// Alternative: Get just the userId (lighter weight)
-export async function getUserId() {
+// Lightweight variant: only the session user id.
+export async function getUserId(): Promise<{ userId: string | null }> {
   const { userId } = await auth()
   return { userId }
 }

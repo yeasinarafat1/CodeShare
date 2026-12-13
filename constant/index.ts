@@ -1,14 +1,16 @@
-import { SupportedLanguage } from "@/app/types";
+import type { SupportedLanguage } from "@/constant/languages";
 
+// Every language in SUPPORTED_LANGUAGES needs a starter snippet here, so the
+// record type stays exhaustive and the editor never shows an empty buffer.
 export const LANGUAGE_SNIPPETS: Record<SupportedLanguage, string> = {
-  [SupportedLanguage.JAVASCRIPT]: `// JavaScript Example
+  javascript: `// JavaScript Example
 function greet(name) {
   console.log(\`Hello, \${name}!\`);
 }
 
 greet('World');`,
 
-  [SupportedLanguage.TYPESCRIPT]: `// TypeScript Example
+  typescript: `// TypeScript Example
 interface User {
   id: number;
   name: string;
@@ -21,7 +23,7 @@ const user: User = {
 
 console.log(user);`,
 
-  [SupportedLanguage.PYTHON]: `# Python Example
+  python: `# Python Example
 def main():
     name = "World"
     print(f"Hello, {name}!")
@@ -29,14 +31,14 @@ def main():
 if __name__ == "__main__":
     main()`,
 
-  [SupportedLanguage.JAVA]: `// Java Example
+  java: `// Java Example
 public class Main {
     public static void main(String[] args) {
         System.out.println("Hello, World!");
     }
 }`,
 
-  [SupportedLanguage.CPP]: `// C++ Example
+  cpp: `// C++ Example
 #include <iostream>
 #include <vector>
 #include <string>
@@ -51,7 +53,7 @@ int main() {
     return 0;
 }`,
 
-  [SupportedLanguage.C]: `// C Example
+  c: `// C Example
 #include <stdio.h>
 
 int main() {
@@ -59,7 +61,7 @@ int main() {
     return 0;
 }`,
 
-  [SupportedLanguage.CSHARP]: `// C# Example
+  csharp: `// C# Example
 using System;
 
 namespace HelloWorld {
@@ -70,7 +72,7 @@ namespace HelloWorld {
     }
 }`,
 
-  [SupportedLanguage.GO]: `// Go Example
+  go: `// Go Example
 package main
 
 import "fmt"
@@ -79,12 +81,41 @@ func main() {
     fmt.Println("Hello, World!")
 }`,
 
-  [SupportedLanguage.RUST]: `// Rust Example
+  rust: `// Rust Example
 fn main() {
     println!("Hello, world!");
 }`,
 
-  [SupportedLanguage.HTML]: `<!-- HTML Example -->
+  php: `<?php
+// PHP Example
+
+function greet(string $name): void {
+    echo "Hello, {$name}!\\n";
+}
+
+greet('World');`,
+
+  ruby: `# Ruby Example
+def greet(name)
+  puts "Hello, #{name}!"
+end
+
+greet('World')`,
+
+  swift: `// Swift Example
+func greet(name: String) {
+    print("Hello, \\(name)!")
+}
+
+greet(name: "World")`,
+
+  kotlin: `// Kotlin Example
+fun main() {
+    val name = "World"
+    println("Hello, $name!")
+}`,
+
+  html: `<!-- HTML Example -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -96,7 +127,7 @@ fn main() {
 </body>
 </html>`,
 
-  [SupportedLanguage.CSS]: `/* CSS Example */
+  css: `/* CSS Example */
 body {
     background-color: #f0f0f0;
     font-family: Arial, sans-serif;
@@ -107,7 +138,20 @@ h1 {
     text-align: center;
 }`,
 
-  [SupportedLanguage.JSON]: `{
+  sql: `-- SQL Example
+SELECT id, name, email 
+FROM users 
+WHERE created_at > '2023-01-01'
+ORDER BY name ASC;`,
+
+  bash: `#!/usr/bin/env bash
+# Bash Example
+set -euo pipefail
+
+name="World"
+echo "Hello, \${name}!"`,
+
+  json: `{
   "message": "Hello, World!",
   "status": 200,
   "data": {
@@ -115,9 +159,23 @@ h1 {
   }
 }`,
 
-  [SupportedLanguage.SQL]: `-- SQL Example
-SELECT id, name, email 
-FROM users 
-WHERE created_at > '2023-01-01'
-ORDER BY name ASC;`
+  markdown: `# Hello, World!
+
+A short **markdown** example.
+
+- one item
+- another item
+
+\`\`\`js
+console.log('hi');
+\`\`\``,
+
+  yaml: `# YAML Example
+message: Hello, World!
+status: 200
+data:
+  items:
+    - 1
+    - 2
+    - 3`,
 };

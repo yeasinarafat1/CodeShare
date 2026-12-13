@@ -6,7 +6,8 @@ export default function Page() {
     <div className='min-h-screen flex items-center justify-center bg-gradient-to-br from-gray-900 via-gray-800 to-gray-900 '>
       <SignIn
         appearance={{
-          baseTheme: dark,
+          // Clerk 7: the `baseTheme` prop was removed; themes are passed as `theme`.
+          theme: dark,
           variables: {
             colorPrimary: '#3b82f6',
             colorBackground: '#1f2937',

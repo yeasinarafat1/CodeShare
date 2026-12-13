@@ -7,7 +7,11 @@ import { auth } from '@clerk/nextjs/server';
 import { Metadata } from 'next'; // 1. Import Metadata type
 
 import EditorWrapper from '@/components/EditorWrapper';
-import { getSnippetBySlug, checkIfSnippetSaved } from '@/lib/actions/snipets';
+import {
+  getSnippetBySlug,
+  checkIfSnippetSaved,
+  isSnippetOwnedByViewer,
+} from '@/lib/actions/snipets';
 import SnippetActions from '@/components/SnippetActions';
 
 interface PageProps {
@@ -54,7 +58,9 @@ const ViewSnippetPage = async ({ params }: PageProps) => {
   }
   
   const snippet = result.data;
-  const isOwner = userId === snippet.user_id;
+  // Ownership is answered by a scoped query, not by a user id on the public row
+  // (getSnippetBySlug deliberately returns neither user_id nor folder_id).
+  const isOwner = userId ? await isSnippetOwnedByViewer(slug) : false;
   
   let isSaved = false;
   if (userId && !isOwner) {

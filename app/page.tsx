@@ -1,17 +1,17 @@
 // app/page.tsx (Server Component)
 import React from 'react';
 import Link from 'next/link';
-import { FileCode, Plus, Bookmark, Code2 } from 'lucide-react';
+import { FileCode, Plus, Bookmark, Code2, FolderOpen } from 'lucide-react';
 
 import { getAllSnippets, getSavedSnippetsWithDetails } from '@/lib/actions/snipets';
 import SnipetCard from '@/components/SnipetCard';
-import { getUserId } from '@/lib/actions/user';
+
+// Session-scoped page: never prerender it against a missing session.
+export const dynamic = 'force-dynamic';
 
 const HomePage = async () => {
-  const userId = await getUserId();
-  
-  // Fetch user's own snippets
-  const mySnippetsResult = await getAllSnippets(userId.userId || '');
+  // Both actions read the user id from the session themselves.
+  const mySnippetsResult = await getAllSnippets();
   const mySnippets = mySnippetsResult.success && mySnippetsResult.data ? mySnippetsResult.data : [];
   
   // Fetch saved snippets with full details
@@ -28,13 +28,22 @@ const HomePage = async () => {
         <p className="text-gray-400 text-xl mb-8">
           Browse, edit, and share your personal code collection.
         </p>
-        <Link 
-          href="/new" 
-          className="inline-flex items-center gap-2 px-8 py-4 bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-500 hover:to-purple-500 text-white rounded-xl font-semibold transition-all shadow-lg hover:shadow-blue-500/25 transform hover:-translate-y-0.5"
-        >
-          <Plus size={20} />
-          Create New Snippet
-        </Link>
+        <div className="flex flex-wrap items-center justify-center gap-3">
+          <Link
+            href="/new"
+            className="inline-flex items-center gap-2 px-8 py-4 bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-500 hover:to-purple-500 text-white rounded-xl font-semibold transition-all shadow-lg hover:shadow-blue-500/25 transform hover:-translate-y-0.5"
+          >
+            <Plus size={20} />
+            Create New Snippet
+          </Link>
+          <Link
+            href="/snippets"
+            className="inline-flex items-center gap-2 px-6 py-4 bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 rounded-xl font-semibold transition-all"
+          >
+            <FolderOpen size={20} />
+            Browse My Library
+          </Link>
+        </div>
       </div>
 
       {/* My Snippets Section */}
@@ -89,7 +98,7 @@ const HomePage = async () => {
             </div>
             <div>
               <h2 className="text-2xl font-bold text-white">Saved Snippets</h2>
-              <p className="text-gray-400 text-sm">Bookmarks from the community</p>
+              <p className="text-gray-400 text-sm">Snippets you saved for later</p>
             </div>
           </div>
           <Link 
@@ -107,12 +116,12 @@ const HomePage = async () => {
                 <Bookmark size={32} className="text-yellow-400" />
               </div>
               <p className="text-lg font-semibold text-gray-300 mb-2">No saved snippets</p>
-              <p className="text-gray-500 mb-6">Explore and save snippets from the community.</p>
+              <p className="text-gray-500 mb-6">Open a shared snippet and press Save to keep it here.</p>
               <Link 
-                href="/explore" 
+                href="/new" 
                 className="px-6 py-2 bg-yellow-600 hover:bg-yellow-500 text-white rounded-lg font-medium transition-colors"
               >
-                Explore Snippets
+                Create New Snippet
               </Link>
             </div>
           ) : (

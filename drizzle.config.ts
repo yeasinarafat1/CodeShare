@@ -1,7 +1,9 @@
 import { config } from 'dotenv';
 import { defineConfig } from "drizzle-kit";
 
-config({ path: '.env' });
+// The app's DATABASE_URL lives in .env.local (Next.js loads that file itself);
+// fall back to .env for setups that keep it there. Earlier files win.
+config({ path: ['.env.local', '.env'] });
 
 export default defineConfig({
   schema: "./db/schema.ts",

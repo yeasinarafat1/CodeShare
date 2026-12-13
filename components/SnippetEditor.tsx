@@ -5,39 +5,57 @@ import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Save, Loader2, Code, Type } from 'lucide-react';
 
-import { SupportedLanguage } from '@/app/types';
+import {
+  SUPPORTED_LANGUAGES,
+  isSupportedLanguage,
+  type SupportedLanguage,
+} from '@/constant/languages';
 import { LANGUAGE_SNIPPETS } from '@/constant';
 import EditorWrapper from '@/components/EditorWrapper';
+import FolderPicker from '@/components/FolderPicker';
 import { createSnippet } from '@/services/snippetService';
 import { updateSnippet } from '@/lib/actions/snipets';
 import { Snippet } from '@/db/schema';
+import type { FolderNode } from '@/lib/folders';
 
 interface SnippetEditorProps {
-  userId: string | null;
   snippet?: Snippet; // Optional - if provided, we're editing
   isEditing?: boolean;
+  /** Every folder the user owns, for the folder field. */
+  folders?: FolderNode[];
+  /** Folder preselected on /new when arriving from a folder page. */
+  initialFolderId?: string | null;
 }
 
-const SnippetEditor: React.FC<SnippetEditorProps> = ({ userId, snippet, isEditing = false }) => {
+const SnippetEditor: React.FC<SnippetEditorProps> = ({
+  snippet,
+  isEditing = false,
+  folders = [],
+  initialFolderId = null,
+}) => {
   const router = useRouter();
   const [title, setTitle] = useState(snippet?.title || '');
+  const [folderId, setFolderId] = useState<string | null>(
+    snippet?.folder_id ?? initialFolderId
+  );
   const [language, setLanguage] = useState<SupportedLanguage>(
-    //@ts-ignore
-    snippet?.language || SupportedLanguage.JAVASCRIPT
+    snippet?.language ?? 'javascript'
   );
   const [code, setCode] = useState(
-    snippet?.code || LANGUAGE_SNIPPETS[SupportedLanguage.JAVASCRIPT]
+    snippet?.code || LANGUAGE_SNIPPETS.javascript
   );
   const [isSaving, setIsSaving] = useState(false);
-    
+
   const handleLanguageChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    const newLang = e.target.value as SupportedLanguage;
+    const newLang = e.target.value;
+    if (!isSupportedLanguage(newLang)) return;
+
     if (!isEditing && (code === LANGUAGE_SNIPPETS[language] || code.trim() === '')) {
       setCode(LANGUAGE_SNIPPETS[newLang]);
     }
     setLanguage(newLang);
   };
- 
+
   const handleSave = async () => {
     if (!code.trim()) return;
 
@@ -49,9 +67,10 @@ const SnippetEditor: React.FC<SnippetEditorProps> = ({ userId, snippet, isEditin
           title,
           language,
           code,
+          folder_id: folderId,
         });
-        
-        if (result.success && result.data) {
+
+        if (result.success) {
           router.push(`/snippets/${result.data.slug}`);
         } else {
           alert(result.error || 'Failed to update snippet');
@@ -62,6 +81,7 @@ const SnippetEditor: React.FC<SnippetEditorProps> = ({ userId, snippet, isEditin
           title,
           language,
           code,
+          folderId,
         });
         router.push(`/snippets/${newSnippet.slug}`);
       }
@@ -100,7 +120,7 @@ const SnippetEditor: React.FC<SnippetEditorProps> = ({ userId, snippet, isEditin
               onChange={handleLanguageChange}
               className="w-full bg-gray-900/50 border border-white/10 text-white rounded-xl py-3 pl-10 pr-10 appearance-none focus:ring-2 focus:ring-purple-500/50 focus:border-purple-500/50 focus:bg-gray-900 outline-none cursor-pointer transition-all font-medium"
             >
-              {Object.values(SupportedLanguage).map((lang) => (
+              {SUPPORTED_LANGUAGES.map((lang) => (
                 <option key={lang} value={lang} className="bg-gray-900">
                   {lang.charAt(0).toUpperCase() + lang.slice(1)}
                 </option>
@@ -109,6 +129,23 @@ const SnippetEditor: React.FC<SnippetEditorProps> = ({ userId, snippet, isEditin
             <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3 text-gray-500">
               <svg className="fill-current h-4 w-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><path d="M9.293 12.95l.707.707L15.657 8l-1.414-1.414L10 10.828 5.757 6.586 4.343 8z"/></svg>
             </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Folder field */}
+      <div className="mb-6 p-1 bg-white/5 rounded-2xl border border-white/10 shadow-xl backdrop-blur-sm">
+        <div className="flex flex-col md:flex-row md:items-center gap-3 p-4">
+          <label htmlFor="snippet-folder" className="text-sm font-medium text-gray-400 md:w-40">
+            Folder
+          </label>
+          <div className="w-full md:w-80">
+            <FolderPicker
+              id="snippet-folder"
+              folders={folders}
+              value={folderId}
+              onChange={setFolderId}
+            />
           </div>
         </div>
       </div>
