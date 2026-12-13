@@ -130,7 +130,28 @@ A `pk_live_…` key is rejected against `localhost` (`Production Keys are only a
 | 4 | second `migrate` added no rows (history 8 = 5 old + 3 ours, all three file hashes recorded) |
 | 5 | dev server against the branch on `:3100` inside a throwaway copy, app compiles and serves |
 | 7 | signed-out: `/snippets/<slug>` → 200 and renders; `folder`, `folder_id`, `user_id`, "My Library", "Unfiled" all **0 occurrences** in its HTML; `/snippets`, `/new`, `/saved`, `/folders/<uuid>` → 307 to `/sign-in` |
-| 6 | **pending test account** |
+| 6 | **passed** (after two fixes, see below) |
+
+Step 6 detail, signed in as the test account on the branch:
+
+- created `DSA` → `Graphs` → `BFS`; breadcrumb `My Library / DSA / Graphs / BFS` with ancestors as
+  links and the last segment as plain text;
+- move picker labels were exactly `Unfiled`, `DSA`, `DSA / Graphs`, `DSA / Graphs / BFS`;
+- moved a snippet into `BFS` (root list count dropped, folder row showed "1 item"), then out again;
+- `dsa` beside `DSA` → inline "A folder named \"dsa\" already exists here.";
+- renamed `Graphs` → `Graph theory`;
+- deleting `DSA` → first click refused inline ("This folder is not empty — move or delete what is
+  inside it first."), an explicit **Delete all** button appeared, subtree removed, snippet back to
+  Unfiled, `snippets` still 33 and `folders` 0 afterwards.
+
+**Two real bugs were found this way and fixed in `2ccda9e`:** (a) `errorCode()` ignored
+`DrizzleQueryError.cause`, so a genuine `23505` was reported as "Failed to create folder";
+(b) the duplicate pre-check compared names case-sensitively first, so `dsa` fell through to the
+database. Also (c): folder delete always sent `recursive: true`, so one click removed a subtree — the
+first attempt is now non-recursive and the recursive path needs its own button.
+
+**Still unverified by hand:** the depth cap of 10 — reaching it in the UI means creating ten nested
+folders, so the guard is verified by reading `createFolder`/`getDepth`, not by a browser run.
 
 Rehearsal sandbox: `D:\Web dev\codeshare\.rehearsal` (copy of the app + its own `.env.local` pointing at the
 branch). Untracked, deleted when the rehearsal ends. Note for next time: the first attempt missed
