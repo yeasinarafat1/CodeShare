@@ -8,7 +8,12 @@ B (bugs + lint), C (dependencies) and D (README) are complete. `npx tsc --noEmit
 
 ## Next step
 
-Waiting for the user. Open items they can pick up:
+**Task 2 is done** on branch `fix/hydration-warning-extensions` (branched from `fix/security-hardening`,
+not merged, not pushed). Waiting on the user: merge, and/or confirm in their own Chrome that the
+hydration warning is gone (they must disable the CRX-emulator and ColorZilla extensions, or test in a
+clean profile — the app-side change only stops React logging it).
+
+Open items the user can pick up:
 - review the branch and merge it (`fix/security-hardening` → `main`);
 - approve applying the `saved_snippets` unique constraint to the live database (`drizzle-kit push`,
   never `migrate` — the DB predates the baseline migration);
@@ -37,9 +42,21 @@ Waiting for the user. Open items they can pick up:
 - `npm install` prints advisories from transitive deps; not triaged on purpose.
 - Verified route matcher: public = `/sign-in(.*)`, `/sign-up(.*)`, `/snippets/<one segment>`;
   everything else protected.
+- Dev-server browser errors are appended to `.next/dev/logs/next-development.log` with a component
+  stack — that is how the extension-caused hydration mismatch was identified. Check it before
+  believing any "it's the framework" report. `shots/` holds uncommitted verification screenshots.
+- `.env.local` must keep the **test** Clerk key for localhost; a `pk_live_…` key is rejected with
+  "Production Keys are only allowed for domain codeshare.arafatlab.bond".
 
 ## Done
 
+- (today) **Task 2 — hydration warning** (`task/prompt2.md`): the "Clerk sign-in hydration error" was
+  not the app — `.next/dev/logs/next-development.log` showed a CRX-emulator extension adding
+  `crxemulator*` to `<html>` and ColorZilla adding `cz-shortcut-listen` to `<body>` before hydration;
+  the error stack only *looked* like Clerk because `<html>`/`<body>` sit inside `<ClerkProvider>`. A
+  clean headless Chrome on `/sign-in` and `/sign-up` showed zero errors both before and after. Fix:
+  `suppressHydrationWarning` on `<html>` and `<body>` in `app/layout.tsx` (React scopes it one level
+  deep). tsc / lint / build all clean; headless pass clean; no new log entries.
 - (today) **Task 1 / Phase D — README** (this commit): duplicated feature list and tech-stack table
   removed; "Next.js 14" → 16.5.1; route tree corrected (no `(auth)` group, no `app/api` webhooks) and
   extended with `constant/`, `services/`, `proxy.ts`, `migrations/`; env block now lists the four
