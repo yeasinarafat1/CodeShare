@@ -1,11 +1,12 @@
 "use server";
 
 import { auth } from "@clerk/nextjs/server";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, isNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 
 import { db } from "@/db/drizzle";
-import { SavedSnippets, snippets, type Snippet } from "@/db/schema";
+import { SavedSnippets, folders, snippets, type Snippet } from "@/db/schema";
+import type { PublicSnippet } from "@/app/types";
 import {
   SUPPORTED_LANGUAGES,
   isSupportedLanguage,
@@ -28,13 +29,26 @@ const SLUG_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const SNIPPET_FIELDS = ["title", "language", "code"] as const;
+const SNIPPET_FIELDS = ["title", "language", "code", "folder_id"] as const;
 
 interface SnippetInput {
   title: string;
   language: SupportedLanguage;
   code: string;
+  folder_id: string | null;
 }
+
+// Explicit list for the public read path. `folder_id` and `user_id` are private
+// metadata and must never reach a shared snippet page or its RSC payload.
+const PUBLIC_COLUMNS = {
+  id: snippets.id,
+  slug: snippets.slug,
+  title: snippets.title,
+  language: snippets.language,
+  code: snippets.code,
+  author_name: snippets.author_name,
+  createdAt: snippets.createdAt,
+} as const;
 
 type ParseResult =
   | { ok: true; patch: Partial<SnippetInput> }
@@ -103,11 +117,32 @@ function parseSnippetInput(raw: unknown): ParseResult {
     patch.code = record.code;
   }
 
+  if ("folder_id" in record) {
+    if (record.folder_id !== null && !isUuid(record.folder_id)) {
+      return { ok: false, error: "That folder no longer exists." };
+    }
+    patch.folder_id = record.folder_id;
+  }
+
   return { ok: true, patch };
 }
 
 function isUuid(value: unknown): value is string {
   return typeof value === "string" && UUID_PATTERN.test(value);
+}
+
+/** A folder id from the client is only usable if the caller owns it. */
+async function folderBelongsToUser(
+  folderId: string,
+  userId: string
+): Promise<boolean> {
+  const [folder] = await db
+    .select({ id: folders.id })
+    .from(folders)
+    .where(and(eq(folders.id, folderId), eq(folders.user_id, userId)))
+    .limit(1);
+
+  return Boolean(folder);
 }
 
 /** Returns the session user id, or null when the request is not authenticated. */
@@ -135,6 +170,14 @@ export async function createSnippet(formData: unknown): Promise<ActionResult<Sni
       return { success: false, error: "All fields are required" };
     }
 
+    const folderId = parsed.patch.folder_id ?? null;
+    if (folderId !== null) {
+      const ownsFolder = await folderBelongsToUser(folderId, userId);
+      if (!ownsFolder) {
+        return { success: false, error: "That folder no longer exists." };
+      }
+    }
+
     const details = await getUserDetails();
     if (!details.success) {
       return { success: false, error: details.error };
@@ -152,11 +195,15 @@ export async function createSnippet(formData: unknown): Promise<ActionResult<Sni
         title,
         language,
         code,
+        folder_id: folderId,
       })
       .returning();
 
     revalidatePath("/");
     revalidatePath("/snippets");
+    if (folderId) {
+      revalidatePath(`/folders/${folderId}`);
+    }
 
     return { success: true, data: newSnippet };
   } catch (error) {
@@ -165,15 +212,21 @@ export async function createSnippet(formData: unknown): Promise<ActionResult<Sni
   }
 }
 
-/** Public read: shared snippet view. No ownership involved. */
-export async function getSnippetBySlug(slug: string): Promise<ActionResult<Snippet>> {
+/**
+ * Public read: shared snippet view. No ownership involved, and an explicit
+ * column list — never `select()`, which would ship folder_id and user_id to a
+ * page anyone can open.
+ */
+export async function getSnippetBySlug(
+  slug: string
+): Promise<ActionResult<PublicSnippet>> {
   try {
     if (typeof slug !== "string" || !SLUG_PATTERN.test(slug)) {
       return { success: false, error: "Snippet not found" };
     }
 
     const [snippet] = await db
-      .select()
+      .select(PUBLIC_COLUMNS)
       .from(snippets)
       .where(eq(snippets.slug, slug))
       .limit(1);
@@ -189,18 +242,83 @@ export async function getSnippetBySlug(slug: string): Promise<ActionResult<Snipp
   }
 }
 
-/** The signed-in user's own snippets, newest first. Never takes a user id. */
-export async function getAllSnippets(): Promise<ActionResult<Snippet[]>> {
+/**
+ * Whether the session user owns the snippet behind `slug`. Used by the public
+ * page, which cannot read `user_id` from the narrowed projection.
+ */
+export async function isSnippetOwnedByViewer(slug: string): Promise<boolean> {
+  const userId = await currentUserId();
+  if (!userId) return false;
+  if (typeof slug !== "string" || !SLUG_PATTERN.test(slug)) return false;
+
+  const [owned] = await db
+    .select({ id: snippets.id })
+    .from(snippets)
+    .where(and(eq(snippets.slug, slug), eq(snippets.user_id, userId)))
+    .limit(1);
+
+  return Boolean(owned);
+}
+
+/**
+ * Owner-only read for the edit screen. Ownership is in the WHERE clause, so a
+ * non-owner gets nothing at all rather than a row they may not see.
+ */
+export async function getSnippetForEdit(
+  slug: string
+): Promise<ActionResult<Snippet>> {
+  const userId = await currentUserId();
+  if (!userId) {
+    return { success: false, error: "Not authenticated" };
+  }
+
+  if (typeof slug !== "string" || !SLUG_PATTERN.test(slug)) {
+    return { success: false, error: "Snippet not found" };
+  }
+
+  try {
+    const [snippet] = await db
+      .select()
+      .from(snippets)
+      .where(and(eq(snippets.slug, slug), eq(snippets.user_id, userId)))
+      .limit(1);
+
+    if (!snippet) {
+      return { success: false, error: "Snippet not found" };
+    }
+
+    return { success: true, data: snippet };
+  } catch (error) {
+    console.error("Error fetching snippet for edit:", error);
+    return { success: false, error: "Failed to fetch snippet" };
+  }
+}
+
+/**
+ * The signed-in user's own snippets, newest first. Never takes a user id.
+ * `folderId` narrows the list: a uuid for one folder, `null` for unfiled only,
+ * omitted for everything.
+ */
+export async function getAllSnippets(
+  folderId?: string | null
+): Promise<ActionResult<Snippet[]>> {
   const userId = await currentUserId();
   if (!userId) {
     return { success: false, error: "Not authenticated" };
   }
 
   try {
+    const scope =
+      folderId === undefined
+        ? eq(snippets.user_id, userId)
+        : folderId === null
+          ? and(eq(snippets.user_id, userId), isNull(snippets.folder_id))
+          : and(eq(snippets.user_id, userId), eq(snippets.folder_id, folderId));
+
     const allSnippets = await db
       .select()
       .from(snippets)
-      .where(eq(snippets.user_id, userId))
+      .where(scope)
       .orderBy(desc(snippets.createdAt));
 
     return { success: true, data: allSnippets };
@@ -261,11 +379,24 @@ export async function updateSnippet(
       return { success: false, error: parsed.error };
     }
 
-    // Only title, language and code can be set, and only field by field.
-    const patch: { title?: string; language?: SupportedLanguage; code?: string } = {};
+    // Only these four can be set, and only field by field.
+    const patch: {
+      title?: string;
+      language?: SupportedLanguage;
+      code?: string;
+      folder_id?: string | null;
+    } = {};
     if (parsed.patch.title !== undefined) patch.title = parsed.patch.title;
     if (parsed.patch.language !== undefined) patch.language = parsed.patch.language;
     if (parsed.patch.code !== undefined) patch.code = parsed.patch.code;
+
+    if (parsed.patch.folder_id !== undefined) {
+      const folderId = parsed.patch.folder_id;
+      if (folderId !== null && !(await folderBelongsToUser(folderId, userId))) {
+        return { success: false, error: "That folder no longer exists." };
+      }
+      patch.folder_id = folderId;
+    }
 
     if (Object.keys(patch).length === 0) {
       return { success: false, error: "Nothing to update" };
@@ -284,6 +415,9 @@ export async function updateSnippet(
     revalidatePath("/");
     revalidatePath("/snippets");
     revalidatePath(`/snippets/${updatedSnippet.slug}`);
+    if (updatedSnippet.folder_id) {
+      revalidatePath(`/folders/${updatedSnippet.folder_id}`);
+    }
 
     return { success: true, data: updatedSnippet };
   } catch (error) {

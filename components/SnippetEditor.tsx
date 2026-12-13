@@ -12,18 +12,32 @@ import {
 } from '@/constant/languages';
 import { LANGUAGE_SNIPPETS } from '@/constant';
 import EditorWrapper from '@/components/EditorWrapper';
+import FolderPicker from '@/components/FolderPicker';
 import { createSnippet } from '@/services/snippetService';
 import { updateSnippet } from '@/lib/actions/snipets';
 import { Snippet } from '@/db/schema';
+import type { FolderNode } from '@/lib/folders';
 
 interface SnippetEditorProps {
   snippet?: Snippet; // Optional - if provided, we're editing
   isEditing?: boolean;
+  /** Every folder the user owns, for the folder field. */
+  folders?: FolderNode[];
+  /** Folder preselected on /new when arriving from a folder page. */
+  initialFolderId?: string | null;
 }
 
-const SnippetEditor: React.FC<SnippetEditorProps> = ({ snippet, isEditing = false }) => {
+const SnippetEditor: React.FC<SnippetEditorProps> = ({
+  snippet,
+  isEditing = false,
+  folders = [],
+  initialFolderId = null,
+}) => {
   const router = useRouter();
   const [title, setTitle] = useState(snippet?.title || '');
+  const [folderId, setFolderId] = useState<string | null>(
+    snippet?.folder_id ?? initialFolderId
+  );
   const [language, setLanguage] = useState<SupportedLanguage>(
     snippet?.language ?? 'javascript'
   );
@@ -53,6 +67,7 @@ const SnippetEditor: React.FC<SnippetEditorProps> = ({ snippet, isEditing = fals
           title,
           language,
           code,
+          folder_id: folderId,
         });
 
         if (result.success) {
@@ -66,6 +81,7 @@ const SnippetEditor: React.FC<SnippetEditorProps> = ({ snippet, isEditing = fals
           title,
           language,
           code,
+          folderId,
         });
         router.push(`/snippets/${newSnippet.slug}`);
       }
@@ -113,6 +129,23 @@ const SnippetEditor: React.FC<SnippetEditorProps> = ({ snippet, isEditing = fals
             <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3 text-gray-500">
               <svg className="fill-current h-4 w-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><path d="M9.293 12.95l.707.707L15.657 8l-1.414-1.414L10 10.828 5.757 6.586 4.343 8z"/></svg>
             </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Folder field */}
+      <div className="mb-6 p-1 bg-white/5 rounded-2xl border border-white/10 shadow-xl backdrop-blur-sm">
+        <div className="flex flex-col md:flex-row md:items-center gap-3 p-4">
+          <label htmlFor="snippet-folder" className="text-sm font-medium text-gray-400 md:w-40">
+            Folder
+          </label>
+          <div className="w-full md:w-80">
+            <FolderPicker
+              id="snippet-folder"
+              folders={folders}
+              value={folderId}
+              onChange={setFolderId}
+            />
           </div>
         </div>
       </div>

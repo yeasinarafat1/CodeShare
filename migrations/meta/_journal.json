@@ -8,6 +8,20 @@
       "when": 1797174953085,
       "tag": "0000_volatile_whirlwind",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797184070856,
+      "tag": "0001_saved_snippets_unique",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797184086896,
+      "tag": "0002_folders",
+      "breakpoints": true
     }
   ]
 }

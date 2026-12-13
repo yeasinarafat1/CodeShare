@@ -1,7 +1,7 @@
 // app/page.tsx (Server Component)
 import React from 'react';
 import Link from 'next/link';
-import { FileCode, Plus, Bookmark, Code2 } from 'lucide-react';
+import { FileCode, Plus, Bookmark, Code2, FolderOpen } from 'lucide-react';
 
 import { getAllSnippets, getSavedSnippetsWithDetails } from '@/lib/actions/snipets';
 import SnipetCard from '@/components/SnipetCard';
@@ -28,13 +28,22 @@ const HomePage = async () => {
         <p className="text-gray-400 text-xl mb-8">
           Browse, edit, and share your personal code collection.
         </p>
-        <Link 
-          href="/new" 
-          className="inline-flex items-center gap-2 px-8 py-4 bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-500 hover:to-purple-500 text-white rounded-xl font-semibold transition-all shadow-lg hover:shadow-blue-500/25 transform hover:-translate-y-0.5"
-        >
-          <Plus size={20} />
-          Create New Snippet
-        </Link>
+        <div className="flex flex-wrap items-center justify-center gap-3">
+          <Link
+            href="/new"
+            className="inline-flex items-center gap-2 px-8 py-4 bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-500 hover:to-purple-500 text-white rounded-xl font-semibold transition-all shadow-lg hover:shadow-blue-500/25 transform hover:-translate-y-0.5"
+          >
+            <Plus size={20} />
+            Create New Snippet
+          </Link>
+          <Link
+            href="/snippets"
+            className="inline-flex items-center gap-2 px-6 py-4 bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 rounded-xl font-semibold transition-all"
+          >
+            <FolderOpen size={20} />
+            Browse My Library
+          </Link>
+        </div>
       </div>
 
       {/* My Snippets Section */}

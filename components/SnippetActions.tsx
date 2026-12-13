@@ -3,13 +3,20 @@
 
 import React, { useState } from 'react';
 import { Check, Share2, Download, Save, BookmarkCheck } from 'lucide-react';
-import { Snippet } from '@/db/schema';
+import type { PublicSnippet } from '@/app/types';
 import { getFileExtension } from '@/lib/utils';
 import { useRouter } from 'next/navigation';
 import { saved_snippet, remove_saved_snippet } from '@/lib/actions/snipets';
 
+// Only what the actions need: the public page must not receive user_id or
+// folder_id, so this is deliberately narrower than the full row.
+type ActionableSnippet = Pick<
+  PublicSnippet,
+  'id' | 'slug' | 'title' | 'language' | 'code'
+>;
+
 interface SnippetActionsProps {
-  snippet: Snippet;
+  snippet: ActionableSnippet;
   currentUserId?: string | null;
   isOwner: boolean;
   isSaved: boolean;
