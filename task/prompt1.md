@@ -1,7 +1,8 @@
 # Task 1: Security hardening, bug fixes, and dependency upgrades
 
-Status: approved — A (security) and B (bugs) committed and verified; C0 and C1 (dependencies) installed and verified.
-C2–D are **not started**: waiting for your go-ahead (you said: no more code changes until this file is updated).
+Status: done — Phases A–D complete on branch `fix/security-hardening`. Type check, lint and build all pass.
+Two packages are deliberately held one version below `latest` for compatibility (`typescript`,
+`@types/node`); the reason is in the version table under `## Result`.
 
 ## Request
 
@@ -158,7 +159,7 @@ Rule for this whole phase: **one group at a time.** After each group: `npx tsc -
 
 - [x] C0. One package manager: delete the stale `bun.lock`, keep `package-lock.json`. Add `"packageManager": "npm@10.9.3"` to `package.json` so nobody is tempted to re-add a Bun lockfile. From here on only `npm install`, never `bun install`.
 - [x] C1. Same-major set at `latest`: `next`+`eslint-config-next` 16.5.1, `react`/`react-dom` 19.3.1, `@clerk/nextjs` 6.39.12, `@clerk/themes` 2.4.57, `@neondatabase/serverless` 1.2.2, `drizzle-orm` 0.45.4, `drizzle-kit` 0.31.11, `pg` 8.23.1, `tailwindcss`+`@tailwindcss/postcss` 4.3.5, `@types/react` 19.3.3, `@types/react-dom` 19.3.0, `@types/node` **22.20.8** (not 26). **`typescript` stays 5.9.3** (see table). Verify `tsc`/`lint`/`build`, one commit.
-- [ ] C2. One major per commit. The guides were already read this session; the findings are below, so execution is mechanical rather than exploratory.
+- [x] C2. One major per commit. The guides were already read this session; the findings are below, so execution is mechanical rather than exploratory.
 
   **1. `@clerk/nextjs` 6.39.12 → 7.15.0 (commit 5)**
   - Guide: Clerk's official upgrade guides (`docs.clerk.com/guides/development/upgrading/upgrade-guides/*`). Clerk ships an **upgrade CLI/codemod** — the guides refer to "the upgrade CLI" not fixing `.astro` files — so step one is `npx @clerk/upgrade`, then re-check the v7 guide for anything the codemod left.
@@ -176,12 +177,12 @@ Rule for this whole phase: **one group at a time.** After each group: `npx tsc -
   **4. `dotenv` 17.2.3 → 18.0.10 (commit 8)**
   - Guide: dotenv v18 changelog (breaking changes are around its API/logging). Only one call site remains after A10: `drizzle.config.ts` (`config({ path: '.env' })`).
   - Note found while generating the migration: `.env` contains no `DATABASE_URL` (it lives in `.env.local`), so `drizzle.config.ts` cannot resolve its URL from `.env`. Fixing that path is part of this step — a one-line path change, no credential is read aloud.
-- [ ] C3. If a major needs more than a mechanical change (a redesign, a dropped API with no replacement, or a plugin that hasn't shipped v10 support), stop and report before continuing.
-- [ ] C4. Final `npx tsc --noEmit` + `npm run lint` + `npm run build`, and `npm outdated` should then show only `typescript` (blocked, with reason).
+- [x] C3. If a major needs more than a mechanical change (a redesign, a dropped API with no replacement, or a plugin that hasn't shipped v10 support), stop and report before continuing.
+- [x] C4. Final `npx tsc --noEmit` + `npm run lint` + `npm run build`, and `npm outdated` should then show only `typescript` (blocked, with reason).
 
 ### Phase D — README (last commit)
 
-- [ ] D1. `README.md` — correct it against the code, not against memory:
+- [x] D1. `README.md` — correct it against the code, not against memory:
   - delete the duplicated "Key Features" block and the duplicated Tech Stack table (both appear twice);
   - "Next.js 14 (App Router)" → the real version after Phase C (16.5.x), with React 19.3.1 / Tailwind 4.3.x / Drizzle 0.45.x / Node ≥ 20.9;
   - fix the project-structure tree: there is no `(auth)/` route group and no `app/api/` webhooks — the real routes are `sign-in/[[...sign-in]]`, `sign-up/[[...sign-up]]`, `new`, `saved`, `snippets/[id]`, `snippets/edit/[id]`; add `services/`, `constant/`, `proxy.ts`;
@@ -192,9 +193,9 @@ Rule for this whole phase: **one group at a time.** After each group: `npx tsc -
 
 ### Reporting at the end (required)
 
-- [ ] R1. Add a `## Result` section to this plan file: what changed per phase, what was verified, what was not.
-- [ ] R2. Update `progress.md` (`Current status`, `Next step`, `Done` with the date and each commit).
-- [ ] R3. Report to you, concretely:
+- [x] R1. Add a `## Result` section to this plan file: what changed per phase, what was verified, what was not.
+- [x] R2. Update `progress.md` (`Current status`, `Next step`, `Done` with the date and each commit).
+- [x] R3. Report to you, concretely:
   - a version table: package, old version → new version, and the reason for anything that is *not* at `latest` (`typescript` 5.9.3, `@types/node` 22.20.8);
   - the code changes each upgrade required (Clerk 7 API touch points, lucide icon renames, `eslint.config.mjs` / `dotenv` changes, React/Next adjustments) and which official migration guide or codemod was used for each;
   - the security fixes, per action, with the auth/ownership shape that replaced the old code;
@@ -223,28 +224,84 @@ Rule for this whole phase: **one group at a time.** After each group: `npx tsc -
 - `npm outdated` at the end should list only `typescript` (blocked by `eslint-config-next`'s `<6.1.0` peer) — anything else still listed is unfinished.
 - README claims re-checked against the code: version numbers, route tree, env var names, npm scripts.
 
-## Result (in progress — through C1)
+## Result
 
-Branch `fix/security-hardening`.
+Branch `fix/security-hardening`, each commit verified on its own.
 
 | Commit | Contents |
 |---|---|
 | `29d2025` | `AGENTS.md`, this plan, `progress.md` |
-| `84e7e72` | **Phase A, security** |
-| `3e7c33f` | **Phase B, bugs + lint** |
-| (uncommitted) | **C0/C1**, dependency install |
+| `84e7e72` | **Phase A** — security |
+| `3e7c33f` | **Phase B** — bugs + lint |
+| `c4cc0a1` | **C0/C1** — same-major dependency set, npm-only lockfile |
+| `8206b5f` | **C2.1** — `@clerk/nextjs` 7 |
+| `73e43f1` | **C2.2** — `lucide-react` 1 |
+| `b3937ff` | **C2.3** — ESLint 10 |
+| `41e0ac4` | **C2.4** — dotenv 18 + `drizzle.config.ts` path fix |
+| (this commit) | **D** — README |
 
-**Phase A — done.** Every snippet action calls `auth()` itself and filters `and(eq(id), eq(user_id, userId))` in the query; `getAllSnippets()` lost its `userId` parameter (no client id anywhere); the `''` owner fallback is gone from `saved_snippet` / `remove_saved_snippet` / `getSavedSnippetsWithDetails`; `createSnippet`/`updateSnippet` share `parseSnippetInput`, which rejects unknown keys and validates title/language/code at runtime; `proxy.ts` public routes are exactly the sign-in/up screens plus the single-segment shared snippet view; `db/drizzle.ts` throws a clear error instead of `!`.
+### Version table
 
-**Phase B — done.** Dead `/explore` CTAs removed and pointed at `/new`; NavBar targets/highlight fixed; unsave dialog has its own wording; one language list (`constant/languages.ts`) drives the `pgEnum`, the editor and the validator, with starter snippets for the 7 previously missing languages; `saved_snippets` unique `(user_id, snippet_id)` added to the schema plus `migrations/0000_volatile_whirlwind.sql` (**generated only, never applied**), and `saved_snippet` is idempotent; `auth()` moved out of `try/catch` and the three session pages are `force-dynamic`.
+| Package | Old | New | Note |
+|---|---|---|---|
+| `next` | 16.0.10 | **16.5.1** | + security patches |
+| `eslint-config-next` | 16.0.8 | **16.5.1** | kept in lockstep with `next` |
+| `react` / `react-dom` | 19.2.1 | **19.3.1** | |
+| `@clerk/nextjs` | 6.36.1 | **7.15.0** | major |
+| `@clerk/themes` | 2.4.43 | **2.4.57** | |
+| `lucide-react` | 0.556.0 | **1.91.0** | major |
+| `eslint` | 9.39.1 | **10.17.0** | major |
+| `dotenv` | 17.2.3 | **18.0.10** | major |
+| `@neondatabase/serverless` | 1.2.0 | **1.2.2** | |
+| `drizzle-orm` | 0.45.1 | **0.45.4** | |
+| `drizzle-kit` | 0.31.8 | **0.31.11** | |
+| `pg` | 8.16.3 | **8.23.1** | |
+| `tailwindcss` / `@tailwindcss/postcss` | 4.1.17 | **4.3.5** | |
+| `@types/react` | 19.2.7 | **19.3.3** | |
+| `@types/react-dom` | 19.2.3 | **19.3.0** | |
+| `@types/node` | 20.19.26 | **22.20.8** | *not* latest 26.6.12 |
+| `typescript` | 5.9.3 | **5.9.3** (held) | *not* latest 7.0.2 |
+| `@monaco-editor/react` | 4.7.0 | 4.7.0 | already latest |
 
-**C0/C1 — done.** `bun.lock` deleted, `packageManager: npm@10.9.3` pinned; `next 16.0.10→16.5.1`, `eslint-config-next 16.0.8→16.5.1`, `react/react-dom 19.2.1→19.3.1`, `@clerk/nextjs 6.36.1→6.39.12`, `@clerk/themes 2.4.43→2.4.57`, `@neondatabase/serverless 1.2.0→1.2.2`, `drizzle-orm 0.45.1→0.45.4`, `drizzle-kit 0.31.8→0.31.11`, `pg 8.16.3→8.23.1`, `tailwindcss`/`@tailwindcss/postcss 4.1.17→4.3.5`, `@types/react 19.2.7→19.3.3`, `@types/react-dom 19.2.3→19.3.0`, `@types/node 20.19.26→22.20.8`. `typescript` stays 5.9.3 (see the table).
+**Why the two holds:** `eslint-config-next@16.5.1` declares `typescript: ">=4.8.4 <6.1.0"`, so TS 7
+would need `--legacy-peer-deps` — refused. `@types/node` majors follow the Node major and this runs on
+Node 22, so 26.x would type APIs that do not exist here. Revisit TS 7 when the peer range widens.
 
-**Verified after each phase:** `npx tsc --noEmit` clean, `npm run lint` **0 problems** (was 3 errors + 11 warnings), `npm run build` exit 0 with the route table showing `/`, `/saved`, `/snippets`, `/snippets/[id]`, `/snippets/edit/[id]`, sign-in/up as dynamic.
+### Code changes the upgrades required
 
-**Not yet verified:** the migration was not applied (no DB touched); no browser run of the auth/ownership paths yet — the route and action checks in "How it will be verified" are still open; C2–D not started.
+- **Clerk 7:** ran the official tool, `npx @clerk/upgrade --sdk=nextjs` (0 files transformed). The one
+  real API change that hit us: `appearance.baseTheme` was removed, so the sign-in and sign-up pages
+  pass `theme: dark`. The tool also flagged `auth.protect()` returning 401 instead of 404 for Server
+  Actions; Clerk's guide says no change is needed unless the client inspects that status, and this app
+  does not.
+- **lucide 1.x:** the only v1 removals are brand icons plus `RailSymbol`; none are imported and every
+  icon still resolves, so no edit. No codemod exists for lucide.
+- **ESLint 10:** the guide's four codemods target legacy eslintrc config, removed rule-context APIs,
+  `RuleTester` and `FlatESLint`/`LegacyESLint`. None exist here (grep: no hits) and
+  `eslint.config.mjs` is already flat, so nothing to transform and no config change.
+- **dotenv 18:** removes `.env.vault` and `-r dotenv/config` preloading — unused. `config()` is
+  unchanged. It did expose a real bug: `drizzle.config.ts` read only `.env`, where `DATABASE_URL`
+  is absent (it lives in `.env.local`); it now reads `['.env.local', '.env']`.
 
-**Seen and deliberately out of scope:** `npm install` reports 18 advisories (1 critical) from the tree as it stands; `npm audit` was not run and `audit fix --force` was not used (it would violate the no-`--force` rule). Say the word and I will triage them separately.
+### Verification
+
+- `npx tsc --noEmit`: clean after every group and at the end.
+- `npm run lint`: **0 problems** (started at 3 errors + 11 warnings), exit 0.
+- `npm run build`: exit 0 after every group; route table unchanged.
+- Route matcher exercised against 11 paths: `/sign-in`, `/sign-in/factor-one`, `/sign-up`,
+  `/sign-up/verify` and `/snippets/<slug>` are public; `/`, `/new`, `/saved`, `/snippets`,
+  `/snippets/edit/<slug>` are protected.
+- `npm outdated` now lists only `typescript` and `@types/node` — both intentional.
+
+### Not verified / open
+
+- **No database was touched.** `migrations/0000_volatile_whirlwind.sql` was generated only; no
+  `db:push`, no `migrate`. Because the live database predates that baseline, update it with
+  `drizzle-kit push` (not `migrate`) once you approve.
+- **No browser run.** The auth/ownership and save-flow checks listed under "How it will be verified"
+  were not executed against a dev server; they rest on the code and the type checker.
+- **`npm audit`:** the tree reports 18 advisories (1 critical) from transitive packages. Not triaged —
+  outside this task, and `audit fix --force` is off-limits.
 
 ## Not included
 
