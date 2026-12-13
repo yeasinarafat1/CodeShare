@@ -121,6 +121,18 @@ Open items the user can pick up:
 
 ## Done
 
+- (today) **Review fix 2 — `task/prompt3.md` rollback bullet**: the documented rollback dropped objects but
+  left the `0002` row in `drizzle.__drizzle_migrations`, so the next `migrate` would see nothing pending.
+  It is now three ordered steps — drop objects, delete the history row by `created_at = 1797184086896`
+  (plus `1797184070856` if `0001` ran), verify the newest row — with the reason (the migrator compares
+  journal `when` against the newest row only). Verified against `neon-http/migrator.js` and by querying
+  production: each timestamp matches exactly one row. Docs only.
+- (today) **Review fix — `task/prompt3.md` A0e**: the rehearsal step attached the branch `DATABASE_URL` to
+  `npm run build` only, so the separate `next start`/`next dev` process would have loaded `.env.local`
+  and written into production. A0e now exports the URL once and runs `drizzle-kit migrate` → `build` →
+  `start` from that shell, with a row-count gate before the browser walk. Verified empirically: both
+  `@next/env`'s `loadEnvConfig()` and dotenv keep an exported value and load the production host when it
+  is absent. Docs only, no code or database change, so no build was rerun. Logged in `ISSUES.md`.
 - (today) **Issues log + AGENTS.md rule**: created `ISSUES.md` (open: `turbopack.root` warning, npm audit,
   `createRouteMatcher` deprecation, depth cap not browser-verified, dirty tree; resolved: 17 entries
   backfilled from `progress.md`, `task/` and `git log` — snippet-create failure, stale migration history,

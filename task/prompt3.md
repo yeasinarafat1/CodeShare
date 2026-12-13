@@ -77,10 +77,25 @@ additive and can be repeated; a failed rehearsal costs a branch, not data.
       `_journal.json`; a wrong value makes it either skip or replay the baseline. Then `npx
       drizzle-kit migrate` applies `0001` then `0002`. Verification: run `migrate` a second time and it
       must report nothing pending. **No `drizzle-kit push` anywhere in this task.**
-- [ ] A0e. **Rehearse the whole feature on the branch**: `DATABASE_URL=<branch> npm run build`+
-      `next start` (or `next dev`), then E2's walk — create the 3-level tree, move/rename/delete,
-      open an old `/snippets/<slug>` link, try the depth cap and a case-only duplicate name. Counts
-      before/after compared against the branch's pre-migration numbers.
+- [ ] A0e. **Rehearse the whole feature on the branch — the branch URL must reach both processes.**
+      `next build` and `next start` / `next dev` are separate processes and each loads `.env.local` on
+      its own, so a URL passed only to the build command is dropped by the server, which then talks to
+      **production**. Export it once in the shell that runs both, and run both from that same shell:
+
+          export DATABASE_URL='postgresql://…'   # branch URL, never printed
+          npx drizzle-kit migrate                # A0d, same shell
+          npm run build
+          npx next start                         # separate process, same exported env
+
+      (PowerShell: `$env:DATABASE_URL='…'`.) An exported variable beats the file: Next's env loader only
+      fills keys that are absent from `process.env`, and `drizzle.config.ts` calls dotenv without
+      `override`, so `.env.local` cannot put production back. A new terminal loses the export — restart
+      from the same shell, or pass `DATABASE_URL=… npx next start` inline.
+      **Gate before the walk:** the running app must show the branch's own rows (the pre-migration count
+      from A0a). If it shows production data the export was lost — stop and restart, do not click on.
+      Then E2's walk — create the 3-level tree, move/rename/delete, open an old `/snippets/<slug>` link,
+      try the depth cap and a case-only duplicate name. Counts before/after compared against the
+      branch's pre-migration numbers.
 - [ ] A0f. **Only then production.** Report the branch results, get the separate approval, and repeat
       A0d on production: baseline `0000` (same hash, same journal timestamp), then `migrate` applies
       `0001` + `0002`. The branch is deleted after production verifies.
@@ -509,9 +524,21 @@ snippets
   a cascade would have quietly destroyed data.
 - **Approval gate.** A1–A5 generate and inspect SQL; `migrate` itself is a separate yes, and the first
   run is on the Neon branch, not production.
-- **Rollback if it goes wrong** (documented now, so it is not improvised later):
-  `drop index if exists snippets_user_folder_idx; alter table snippets drop column folder_id;
-  drop table folders;` — safe because nothing else references them.
+- **Rollback if it goes wrong** (documented now, so it is not improvised later). Manual DDL alone is
+  **not** a rollback: `drizzle.__drizzle_migrations` would keep its row for `0002`, so the next
+  `migrate` reports nothing pending while the objects are gone — schema and history disagree, and a
+  later re-apply silently does nothing. The migrator decides by comparing the journal `when` of each
+  file against `created_at` of the **newest** history row, and stores `created_at = when`, so:
+  1. Drop the objects: `drop index if exists snippets_user_folder_idx; alter table snippets drop column
+     folder_id; drop table folders;` — safe, nothing else references them.
+  2. Delete the history row by timestamp, never by hash:
+     `delete from drizzle.__drizzle_migrations where created_at = 1797184086896;` — that is
+     `0002_folders`'s journal `when`. If the run also applied `0001`, delete `1797184070856` as well and
+     drop `saved_snippets_user_snippet_unique`. Rows must be removed newest first: the migrator only
+     reads the newest row, so deleting an older one changes nothing while a newer one sits above it.
+  3. Verify with `select id, created_at from drizzle.__drizzle_migrations order by created_at desc limit
+     1` — it must be the row below the one just deleted. The next `migrate` then treats the rolled-back
+     migration as pending again, which is the whole point of the rollback.
 - Facts I will check against the live server before A3: the Postgres version (`NULLS NOT DISTINCT`
   needs 15+) and `select count(*) from snippets` / `from saved_snippets`, so the "nothing was lost"
   claim after the migration is measured rather than assumed.

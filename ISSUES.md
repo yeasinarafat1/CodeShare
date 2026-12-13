@@ -45,16 +45,37 @@ Newest first inside each section. The maintenance rules live in `AGENTS.md` Rule
 - **Verified:** read-only — `getDepth()` and the depth check in `lib/actions/folders.ts`; no browser proof.
 - **Where:** `lib/actions/folders.ts`, `constant/`.
 
-### O5. Debug logs sit untracked in the repo root
-- **Symptom:** `.dev-server.log` and `.build.log` are untracked in the working tree after every debugging session; two old stashes still exist from a branch switch.
-- **Cause:** `npm run dev > .dev-server.log` was the quickest way to capture server output, and `.gitignore` never learned about it.
-- **Fix (not applied):** add both logs to `.gitignore` (or point them at `%TEMP%`) and drop the stashes. Branches are pushed; the PR itself needs a human click (no `gh` CLI, no token on this machine).
-- **Verified:** `git status --short`, `git stash list`.
-- **Where:** repo root.
+### O5. The PR itself still needs a human click
+- **Symptom:** branches are pushed but no pull request exists yet.
+- **Cause:** `gh` is not installed and neither `GITHUB_TOKEN` nor `GH_TOKEN` is set, so there is no API path from this machine; the anonymous GitHub API is rate-limited by IP.
+- **Fix (not applied):** paste `task/pr-description.md` into the compare page, or install `gh` and authenticate.
+- **Verified:** `git ls-remote --heads origin` shows both branches; `gh --version` → not found.
+- **Where:** `task/pr-description.md`.
 
 ---
 
 ## Resolved
+
+### 2026-12-14 — Debug logs polluted `git status`, and two superseded stashes lingered
+- **Symptom:** `.dev-server.log` / `.build.log` untracked after every session, and `git stash list` still held two branch-switch stashes next to a dirty `progress.md`.
+- **Cause:** `npm run dev > .dev-server.log` was the quickest way to capture server output, and the stashes were left behind when the docs were committed instead of popped.
+- **Fix:** both log names added to `.gitignore` under "local debug output"; both stashes verified as superseded (their content is in commits `737ee1d` / `9d3d9e8` and the current `AGENTS.md`) and dropped.
+- **Verified:** `git status --short` clean except intended doc edits, `git stash list` empty, `grep -c BEGIN:nextjs-agent-rules AGENTS.md` = 1.
+- **Where:** `.gitignore`.
+
+### 2026-12-14 — The documented folder rollback would have left migration history stale
+- **Symptom:** review finding on `task/prompt3.md` (rollback bullet): it dropped the index, the column and the table, and stopped there.
+- **Cause:** `drizzle.__drizzle_migrations` keeps its `0002` row, so after the manual DDL the next `migrate` compares journal `when` against the newest `created_at`, sees nothing pending, and re-applying is impossible — schema and history disagree.
+- **Fix:** rollback is now three ordered steps: drop the objects, then `delete from drizzle.__drizzle_migrations where created_at = 1797184086896` (0002's journal `when`; `1797184070856` too if 0001 was applied), then verify the newest row is the one below. Never delete by hash, and always newest first — the migrator reads only the newest row.
+- **Verified:** read `node_modules/drizzle-orm/neon-http/migrator.js` (`Number(last.created_at) < migration.folderMillis`, insert uses `folderMillis`) and confirmed on production that each timestamp matches exactly one row, with the `0002` row currently newest.
+- **Where:** `task/prompt3.md` (rollback bullet), `migrations/meta/_journal.json`.
+
+### 2026-12-14 — The rehearsal plan could have silently pointed the server at production
+- **Symptom:** review finding on `task/prompt3.md` A0e: the step read `DATABASE_URL=<branch> npm run build` + `next start`, i.e. the branch URL was attached to the build command only.
+- **Cause:** `next build` and `next start`/`next dev` are separate processes and each loads `.env.local` itself, so the server process had no branch URL and would fall back to the production one — the rehearsal would have written test folders into live data.
+- **Fix:** A0e now exports the branch URL once in the shell and runs `drizzle-kit migrate`, `npm run build` and `npx next start` from it, with a row-count gate before the browser walk and a note that a new terminal loses the export.
+- **Verified:** both loaders tested directly — `DATABASE_URL=fake node -e "dotenv.config({path:'.env.local'})"` and the same with `@next/env`'s `loadEnvConfig()` both keep the exported value; without an export the same call loads the production host. Docs only: no code, no build rerun.
+- **Where:** `task/prompt3.md` A0e.
 
 ### 2026-12-14 — Creating a snippet failed with "Failed to create snippet"
 - **Symptom:** save on `/new` failed; dev log: `insert into "snippets" (... "folder_id" ...)` and `select ... from "folders"`.
