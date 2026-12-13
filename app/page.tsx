@@ -5,13 +5,10 @@ import { FileCode, Plus, Bookmark, Code2 } from 'lucide-react';
 
 import { getAllSnippets, getSavedSnippetsWithDetails } from '@/lib/actions/snipets';
 import SnipetCard from '@/components/SnipetCard';
-import { getUserId } from '@/lib/actions/user';
 
 const HomePage = async () => {
-  const userId = await getUserId();
-  
-  // Fetch user's own snippets
-  const mySnippetsResult = await getAllSnippets(userId.userId || '');
+  // Both actions read the user id from the session themselves.
+  const mySnippetsResult = await getAllSnippets();
   const mySnippets = mySnippetsResult.success && mySnippetsResult.data ? mySnippetsResult.data : [];
   
   // Fetch saved snippets with full details

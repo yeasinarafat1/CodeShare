@@ -1,9 +1,13 @@
 import { clerkMiddleware, createRouteMatcher } from '@clerk/nextjs/server'
 
+// Public routes: the auth screens and the *shared snippet view only*
+// (`/snippets/<slug>`, a single segment). Everything else — including
+// `/snippets`, `/snippets/edit/<slug>`, `/new`, `/saved` and all server-action
+// requests — requires a session.
 const isPublicRoute = createRouteMatcher([
-  '/sign-in(.*)',
-  '/sign-up(.*)',
-  '/snippet(.*)'  // Changed from '/snipet' to '/snippet(.*)' to match all snippet routes
+  /^\/sign-in(?:\/.*)?$/,
+  /^\/sign-up(?:\/.*)?$/,
+  /^\/snippets\/[^/]+\/?$/,
 ])
 
 export default clerkMiddleware(async (auth, req) => {

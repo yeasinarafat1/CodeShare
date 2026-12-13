@@ -1,70 +1,160 @@
 "use server";
 
-import { db } from "@/db/drizzle"; // Adjust path to your db connection file
-import { SavedSnippets, snippets } from "@/db/schema"; // Adjust path to your schema file
+import { auth } from "@clerk/nextjs/server";
+import { and, desc, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+
+import { db } from "@/db/drizzle";
+import { SavedSnippets, snippets, type Snippet } from "@/db/schema";
+import {
+  SUPPORTED_LANGUAGES,
+  isSupportedLanguage,
+  type SupportedLanguage,
+} from "@/constant/languages";
 import { generateSlug } from "../utils";
-import { getUserDetails, getUserId } from "./user";
+import { getUserDetails } from "./user";
 
-// Define the type for supported languages (must match your schema enum)
-type SupportedLanguage = 
-  | 'javascript'
-  | 'typescript'
-  | 'python'
-  | 'java'
-  | 'cpp'
-  | 'c'
-  | 'csharp'
-  | 'go'
-  | 'rust'
-  | 'php'
-  | 'ruby'
-  | 'swift'
-  | 'kotlin'
-  | 'html'
-  | 'css'
-  | 'sql'
-  | 'bash'
-  | 'json'
-  | 'markdown'
-  | 'yaml';
+// Every export of a "use server" module is a public endpoint. Each one below
+// therefore (1) calls auth() itself, (2) validates its input at runtime, and
+// (3) scopes the query to the session user.
 
-// Generate a random slug
+type ActionError = { success: false; error: string };
+type ActionOk<T> = { success: true; data: T };
+type ActionResult<T> = ActionOk<T> | ActionError;
 
+const MAX_TITLE_LENGTH = 500;
+const MAX_CODE_LENGTH = 100_000;
+const SLUG_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-// Server action to create a new snippet
-export async function createSnippet(formData: {
+const SNIPPET_FIELDS = ["title", "language", "code"] as const;
+
+interface SnippetInput {
   title: string;
   language: SupportedLanguage;
   code: string;
-}) {
+}
+
+type ParseResult =
+  | { ok: true; patch: Partial<SnippetInput> }
+  | { ok: false; error: string };
+
+/**
+ * Runtime validation shared by createSnippet and updateSnippet.
+ * Rejects unknown keys, so a client object can never reach `.set()`/`.values()`.
+ */
+function parseSnippetInput(raw: unknown): ParseResult {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    return { ok: false, error: "Invalid input" };
+  }
+
+  const record = raw as Record<string, unknown>;
+  const unknownKeys = Object.keys(record).filter(
+    (key) => !(SNIPPET_FIELDS as readonly string[]).includes(key)
+  );
+
+  if (unknownKeys.length > 0) {
+    return {
+      ok: false,
+      error: `Unexpected field(s): ${unknownKeys.join(", ")}`,
+    };
+  }
+
+  const patch: Partial<SnippetInput> = {};
+
+  if ("title" in record) {
+    if (typeof record.title !== "string") {
+      return { ok: false, error: "Title must be a string" };
+    }
+    const title = record.title.trim();
+    if (!title) {
+      return { ok: false, error: "Title is required" };
+    }
+    if (title.length > MAX_TITLE_LENGTH) {
+      return {
+        ok: false,
+        error: `Title must be ${MAX_TITLE_LENGTH} characters or fewer`,
+      };
+    }
+    patch.title = title;
+  }
+
+  if ("language" in record) {
+    if (!isSupportedLanguage(record.language)) {
+      return {
+        ok: false,
+        error: `Unsupported language. Allowed: ${SUPPORTED_LANGUAGES.join(", ")}`,
+      };
+    }
+    patch.language = record.language;
+  }
+
+  if ("code" in record) {
+    if (typeof record.code !== "string" || !record.code.trim()) {
+      return { ok: false, error: "Code is required" };
+    }
+    if (record.code.length > MAX_CODE_LENGTH) {
+      return {
+        ok: false,
+        error: `Code must be ${MAX_CODE_LENGTH} characters or fewer`,
+      };
+    }
+    patch.code = record.code;
+  }
+
+  return { ok: true, patch };
+}
+
+function isUuid(value: unknown): value is string {
+  return typeof value === "string" && UUID_PATTERN.test(value);
+}
+
+/** Returns the session user id, or null when the request is not authenticated. */
+async function currentUserId(): Promise<string | null> {
+  const { userId } = await auth();
+  return userId ?? null;
+}
+
+export async function createSnippet(formData: unknown): Promise<ActionResult<Snippet>> {
   try {
-    // Validate input
-    if (!formData.title || !formData.language || !formData.code) {
+    const userId = await currentUserId();
+    if (!userId) {
+      return { success: false, error: "Not authenticated" };
+    }
+
+    const parsed = parseSnippetInput(formData);
+    if (!parsed.ok) {
+      return { success: false, error: parsed.error };
+    }
+
+    const { title, language, code } = parsed.patch;
+    if (!title || !language || !code) {
       return { success: false, error: "All fields are required" };
     }
 
-    // Generate unique slug
-    const slug = generateSlug();
-    const data = await getUserDetails();
-
-    // Ensure we have an authenticated user (user.userId must be a string)
-    if (!data?.success) {
+    const details = await getUserDetails();
+    if (!details.success) {
+      return { success: false, error: details.error };
+    }
+    if (details.user.id !== userId) {
       return { success: false, error: "Not authenticated" };
     }
-    const user=data.user
-    // Insert into database
-    const [newSnippet] = await db.insert(snippets).values({
-      slug,
-      user_id: user.id,
-      author_name:user.fullName,
-      title: formData.title,
-      language: formData.language,
-      code: formData.code,
-    }).returning();
 
-    // Revalidate the path to show updated data
-    revalidatePath("/snippets"); // Adjust to your route
+    const [newSnippet] = await db
+      .insert(snippets)
+      .values({
+        slug: generateSlug(),
+        user_id: userId,
+        author_name: details.user.fullName,
+        title,
+        language,
+        code,
+      })
+      .returning();
+
+    revalidatePath("/");
+    revalidatePath("/snippets");
 
     return { success: true, data: newSnippet };
   } catch (error) {
@@ -73,16 +163,23 @@ export async function createSnippet(formData: {
   }
 }
 
-// Server action to get snippet by slug
-export async function getSnippetBySlug(slug: string) {
+/** Public read: shared snippet view. No ownership involved. */
+export async function getSnippetBySlug(slug: string): Promise<ActionResult<Snippet>> {
   try {
-    const { eq } = await import("drizzle-orm");
-    const [snippet] = await db.select().from(snippets).where(eq(snippets.slug, slug));
-    
+    if (typeof slug !== "string" || !SLUG_PATTERN.test(slug)) {
+      return { success: false, error: "Snippet not found" };
+    }
+
+    const [snippet] = await db
+      .select()
+      .from(snippets)
+      .where(eq(snippets.slug, slug))
+      .limit(1);
+
     if (!snippet) {
       return { success: false, error: "Snippet not found" };
     }
-    
+
     return { success: true, data: snippet };
   } catch (error) {
     console.error("Error fetching snippet:", error);
@@ -90,11 +187,20 @@ export async function getSnippetBySlug(slug: string) {
   }
 }
 
-// Optional: Server action to get all snippets
-export async function getAllSnippets(userId:string) {
-  const { eq } = await import("drizzle-orm");
+/** The signed-in user's own snippets, newest first. Never takes a user id. */
+export async function getAllSnippets(): Promise<ActionResult<Snippet[]>> {
   try {
-    const allSnippets = await db.select().from(snippets).where(eq(snippets.user_id, userId)).orderBy(snippets.createdAt);
+    const userId = await currentUserId();
+    if (!userId) {
+      return { success: false, error: "Not authenticated" };
+    }
+
+    const allSnippets = await db
+      .select()
+      .from(snippets)
+      .where(eq(snippets.user_id, userId))
+      .orderBy(desc(snippets.createdAt));
+
     return { success: true, data: allSnippets };
   } catch (error) {
     console.error("Error fetching snippets:", error);
@@ -102,42 +208,79 @@ export async function getAllSnippets(userId:string) {
   }
 }
 
-// Optional: Server action to delete a snippet
-export async function deleteSnippet(id: string) {
+export async function deleteSnippet(id: string): Promise<ActionResult<null>> {
   try {
-    const { eq } = await import("drizzle-orm");
-    await db.delete(snippets).where(eq(snippets.id, id));
+    const userId = await currentUserId();
+    if (!userId) {
+      return { success: false, error: "Not authenticated" };
+    }
+    if (!isUuid(id)) {
+      return { success: false, error: "Snippet not found" };
+    }
+
+    const [deleted] = await db
+      .delete(snippets)
+      .where(and(eq(snippets.id, id), eq(snippets.user_id, userId)))
+      .returning({ slug: snippets.slug });
+
+    if (!deleted) {
+      return { success: false, error: "Snippet not found" };
+    }
+
+    revalidatePath("/");
     revalidatePath("/snippets");
-    return { success: true };
+    revalidatePath("/saved");
+    revalidatePath(`/snippets/${deleted.slug}`);
+
+    return { success: true, data: null };
   } catch (error) {
     console.error("Error deleting snippet:", error);
     return { success: false, error: "Failed to delete snippet" };
   }
 }
 
-// Server action to update a snippet
 export async function updateSnippet(
   id: string,
-  data: {
-    title?: string;
-    language?: SupportedLanguage;
-    code?: string;
-  }
-) {
+  data: unknown
+): Promise<ActionResult<Snippet>> {
   try {
-    const { eq } = await import("drizzle-orm");
+    const userId = await currentUserId();
+    if (!userId) {
+      return { success: false, error: "Not authenticated" };
+    }
+    if (!isUuid(id)) {
+      return { success: false, error: "Snippet not found" };
+    }
+
+    const parsed = parseSnippetInput(data);
+    if (!parsed.ok) {
+      return { success: false, error: parsed.error };
+    }
+
+    // Only title, language and code can be set, and only field by field.
+    const patch: { title?: string; language?: SupportedLanguage; code?: string } = {};
+    if (parsed.patch.title !== undefined) patch.title = parsed.patch.title;
+    if (parsed.patch.language !== undefined) patch.language = parsed.patch.language;
+    if (parsed.patch.code !== undefined) patch.code = parsed.patch.code;
+
+    if (Object.keys(patch).length === 0) {
+      return { success: false, error: "Nothing to update" };
+    }
+
     const [updatedSnippet] = await db
       .update(snippets)
-      .set(data)
-      .where(eq(snippets.id, id))
+      .set(patch)
+      .where(and(eq(snippets.id, id), eq(snippets.user_id, userId)))
       .returning();
 
     if (!updatedSnippet) {
       return { success: false, error: "Snippet not found" };
     }
 
-    revalidatePath(`/snippet/${updatedSnippet.slug}`);
+    revalidatePath("/");
     revalidatePath("/snippets");
+    revalidatePath(`/snippets/${updatedSnippet.slug}`);
+
     return { success: true, data: updatedSnippet };
   } catch (error) {
     console.error("Error updating snippet:", error);
@@ -145,77 +288,131 @@ export async function updateSnippet(
   }
 }
 
-export const saved_snippet=async(id:string)=>{
+export async function saved_snippet(id: string): Promise<ActionResult<null>> {
   try {
-    const userId=await getUserId();
-    const [newSavedSnippet] = await db.insert(SavedSnippets).values({
-      user_id: userId.userId || '',
-      snippet_id: id,
-    }).returning();
-    return { success: true, data: newSavedSnippet };
+    const userId = await currentUserId();
+    if (!userId) {
+      return { success: false, error: "Not authenticated" };
+    }
+    if (!isUuid(id)) {
+      return { success: false, error: "Snippet not found" };
+    }
+
+    const [snippet] = await db
+      .select({ id: snippets.id, user_id: snippets.user_id })
+      .from(snippets)
+      .where(eq(snippets.id, id))
+      .limit(1);
+
+    if (!snippet) {
+      return { success: false, error: "Snippet not found" };
+    }
+    if (snippet.user_id === userId) {
+      return { success: false, error: "You cannot save your own snippet" };
+    }
+
+    const [existing] = await db
+      .select({ id: SavedSnippets.id })
+      .from(SavedSnippets)
+      .where(
+        and(
+          eq(SavedSnippets.snippet_id, id),
+          eq(SavedSnippets.user_id, userId)
+        )
+      )
+      .limit(1);
+
+    if (existing) {
+      // Already saved: stay idempotent instead of writing a duplicate row.
+      return { success: true, data: null };
+    }
+
+    await db
+      .insert(SavedSnippets)
+      .values({ user_id: userId, snippet_id: id })
+      .onConflictDoNothing();
+
+    revalidatePath("/");
+    revalidatePath("/saved");
+
+    return { success: true, data: null };
   } catch (error) {
     console.error("Error saving snippet:", error);
     return { success: false, error: "Failed to save snippet" };
   }
 }
-export const remove_saved_snippet=async(snippet_id:string)=>{
+
+export async function remove_saved_snippet(
+  snippet_id: string
+): Promise<ActionResult<null>> {
   try {
-    const userId=await getUserId();
-    const { eq,and } = await import("drizzle-orm");
-    await db.delete(SavedSnippets).where(and(
-      eq(SavedSnippets.snippet_id, snippet_id),
-      eq(SavedSnippets.user_id, userId.userId || ''),
-    ));
-    return { success: true };
+    const userId = await currentUserId();
+    if (!userId) {
+      return { success: false, error: "Not authenticated" };
+    }
+    if (!isUuid(snippet_id)) {
+      return { success: false, error: "Snippet not found" };
+    }
+
+    await db
+      .delete(SavedSnippets)
+      .where(
+        and(
+          eq(SavedSnippets.snippet_id, snippet_id),
+          eq(SavedSnippets.user_id, userId)
+        )
+      );
+
+    revalidatePath("/");
+    revalidatePath("/saved");
+
+    return { success: true, data: null };
   } catch (error) {
     console.error("Error removing saved snippet:", error);
     return { success: false, error: "Failed to remove saved snippet" };
   }
 }
-export async function checkIfSnippetSaved(id: string) {
+
+export async function checkIfSnippetSaved(id: string): Promise<{ isSaved: boolean }> {
   try {
-    const userId = await getUserId();
-    const { eq, and } = await import("drizzle-orm");
-    
-    if (!userId.userId) {
+    const userId = await currentUserId();
+    if (!userId || !isUuid(id)) {
       return { isSaved: false };
     }
-    
+
     const [savedSnippet] = await db
-      .select()
+      .select({ id: SavedSnippets.id })
       .from(SavedSnippets)
       .where(
         and(
-          eq(SavedSnippets.snippet_id, id), // Check by ID, not slug
-          eq(SavedSnippets.user_id, userId.userId)
+          eq(SavedSnippets.snippet_id, id),
+          eq(SavedSnippets.user_id, userId)
         )
       )
       .limit(1);
-    console.log("Saved snippet check:", savedSnippet);
-    return { isSaved: !!savedSnippet };
+
+    return { isSaved: Boolean(savedSnippet) };
   } catch (error) {
     console.error("Error checking if snippet is saved:", error);
     return { isSaved: false };
   }
 }
 
-export async function getSavedSnippetsWithDetails() {
+export async function getSavedSnippetsWithDetails(): Promise<ActionResult<Snippet[]>> {
   try {
-    const userId = await getUserId();
-    const { eq, and, desc } = await import("drizzle-orm");
-    
-    const savedSnippets = await db.select({
-      snippet: snippets,
-    })
-    .from(SavedSnippets)
-    .innerJoin(
-      snippets,
-      eq(SavedSnippets.snippet_id, snippets.id) // Join on ID, not slug
-    )
-    .where(eq(SavedSnippets.user_id, userId.userId || ''))
-    .orderBy(desc(SavedSnippets.savedAt)); // Optional: order by save date
-    
-    return { success: true, data: savedSnippets.map(item => item.snippet) };
+    const userId = await currentUserId();
+    if (!userId) {
+      return { success: false, error: "Not authenticated" };
+    }
+
+    const savedSnippets = await db
+      .select({ snippet: snippets })
+      .from(SavedSnippets)
+      .innerJoin(snippets, eq(SavedSnippets.snippet_id, snippets.id))
+      .where(eq(SavedSnippets.user_id, userId))
+      .orderBy(desc(SavedSnippets.savedAt));
+
+    return { success: true, data: savedSnippets.map((item) => item.snippet) };
   } catch (error) {
     console.error("Error fetching saved snippets:", error);
     return { success: false, error: "Failed to fetch saved snippets" };

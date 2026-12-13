@@ -2,17 +2,13 @@
 import React from 'react';
 import Link from 'next/link';
 import { FileCode, Plus, ArrowLeft } from 'lucide-react';
-import { auth } from '@clerk/nextjs/server';
 
 import { getAllSnippets } from '@/lib/actions/snipets';
 import SnipetCard from '@/components/SnipetCard';
 
 const SnippetsPage = async () => {
-  // Get current user
-  const { userId } = await auth();
-  
-  // Fetch all snippets for current user
-  const result = await getAllSnippets(userId || '');
+  // getAllSnippets reads the user id from the session itself.
+  const result = await getAllSnippets();
   const snippets = result.success && result.data ? result.data : [];
 
   return (

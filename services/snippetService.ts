@@ -18,7 +18,7 @@ export const createSnippet = async (data: CreateSnippetDTO): Promise<Snippet> =>
     code: data.code,
   });
   
-  if (!result.success || !result.data) {
+  if (!result.success) {
     throw new Error(result.error || "Failed to create snippet");
   }
   

@@ -51,7 +51,7 @@ const SnippetEditor: React.FC<SnippetEditorProps> = ({ userId, snippet, isEditin
           code,
         });
         
-        if (result.success && result.data) {
+        if (result.success) {
           router.push(`/snippets/${result.data.slug}`);
         } else {
           alert(result.error || 'Failed to update snippet');
