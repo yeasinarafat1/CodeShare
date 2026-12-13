@@ -15,7 +15,7 @@
     "@clerk/themes": "^2.4.57",
     "@monaco-editor/react": "^4.7.0",
     "@neondatabase/serverless": "^1.2.2",
-    "dotenv": "^17.2.3",
+    "dotenv": "^18.0.10",
     "drizzle-orm": "^0.45.4",
     "lucide-react": "^1.91.0",
     "next": "^16.5.1",
