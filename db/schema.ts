@@ -5,31 +5,13 @@ import {
   text,
   timestamp,
   pgEnum,
+  unique,
 } from "drizzle-orm/pg-core";
 
-// Define the enum for supported languages
-export const languageEnum = pgEnum("language", [
-  "javascript",
-  "typescript",
-  "python",
-  "java",
-  "cpp",
-  "c",
-  "csharp",
-  "go",
-  "rust",
-  "php",
-  "ruby",
-  "swift",
-  "kotlin",
-  "html",
-  "css",
-  "sql",
-  "bash",
-  "json",
-  "markdown",
-  "yaml",
-]);
+import { SUPPORTED_LANGUAGES } from "../constant/languages";
+
+// Single source of truth: the same tuple the UI and the server actions use.
+export const languageEnum = pgEnum("language", SUPPORTED_LANGUAGES);
 
 export const snippets = pgTable("snippets", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -45,12 +27,24 @@ export const snippets = pgTable("snippets", {
 // Type inference for TypeScript
 export type Snippet = typeof snippets.$inferSelect;
 export type NewSnippet = typeof snippets.$inferInsert;
-export const SavedSnippets = pgTable("saved_snippets", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  user_id: varchar("user_id", { length: 255 }).notNull(),
-  snippet_id: uuid("snippet_id") // ← Fixed!
-    .notNull()
-    .references(() => snippets.id, { onDelete: "cascade" }),
-  savedAt: timestamp("saved_at").notNull().defaultNow(),
-});
+
+export const SavedSnippets = pgTable(
+  "saved_snippets",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    user_id: varchar("user_id", { length: 255 }).notNull(),
+    snippet_id: uuid("snippet_id")
+      .notNull()
+      .references(() => snippets.id, { onDelete: "cascade" }),
+    savedAt: timestamp("saved_at").notNull().defaultNow(),
+  },
+  // A user can save a snippet at most once.
+  (table) => [
+    unique("saved_snippets_user_snippet_unique").on(
+      table.user_id,
+      table.snippet_id
+    ),
+  ]
+);
+
 export type SavedSnippet = typeof SavedSnippets.$inferSelect;

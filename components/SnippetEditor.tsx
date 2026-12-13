@@ -5,7 +5,11 @@ import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Save, Loader2, Code, Type } from 'lucide-react';
 
-import { SupportedLanguage } from '@/app/types';
+import {
+  SUPPORTED_LANGUAGES,
+  isSupportedLanguage,
+  type SupportedLanguage,
+} from '@/constant/languages';
 import { LANGUAGE_SNIPPETS } from '@/constant';
 import EditorWrapper from '@/components/EditorWrapper';
 import { createSnippet } from '@/services/snippetService';
@@ -13,31 +17,31 @@ import { updateSnippet } from '@/lib/actions/snipets';
 import { Snippet } from '@/db/schema';
 
 interface SnippetEditorProps {
-  userId: string | null;
   snippet?: Snippet; // Optional - if provided, we're editing
   isEditing?: boolean;
 }
 
-const SnippetEditor: React.FC<SnippetEditorProps> = ({ userId, snippet, isEditing = false }) => {
+const SnippetEditor: React.FC<SnippetEditorProps> = ({ snippet, isEditing = false }) => {
   const router = useRouter();
   const [title, setTitle] = useState(snippet?.title || '');
   const [language, setLanguage] = useState<SupportedLanguage>(
-    //@ts-ignore
-    snippet?.language || SupportedLanguage.JAVASCRIPT
+    snippet?.language ?? 'javascript'
   );
   const [code, setCode] = useState(
-    snippet?.code || LANGUAGE_SNIPPETS[SupportedLanguage.JAVASCRIPT]
+    snippet?.code || LANGUAGE_SNIPPETS.javascript
   );
   const [isSaving, setIsSaving] = useState(false);
-    
+
   const handleLanguageChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    const newLang = e.target.value as SupportedLanguage;
+    const newLang = e.target.value;
+    if (!isSupportedLanguage(newLang)) return;
+
     if (!isEditing && (code === LANGUAGE_SNIPPETS[language] || code.trim() === '')) {
       setCode(LANGUAGE_SNIPPETS[newLang]);
     }
     setLanguage(newLang);
   };
- 
+
   const handleSave = async () => {
     if (!code.trim()) return;
 
@@ -50,7 +54,7 @@ const SnippetEditor: React.FC<SnippetEditorProps> = ({ userId, snippet, isEditin
           language,
           code,
         });
-        
+
         if (result.success) {
           router.push(`/snippets/${result.data.slug}`);
         } else {
@@ -100,7 +104,7 @@ const SnippetEditor: React.FC<SnippetEditorProps> = ({ userId, snippet, isEditin
               onChange={handleLanguageChange}
               className="w-full bg-gray-900/50 border border-white/10 text-white rounded-xl py-3 pl-10 pr-10 appearance-none focus:ring-2 focus:ring-purple-500/50 focus:border-purple-500/50 focus:bg-gray-900 outline-none cursor-pointer transition-all font-medium"
             >
-              {Object.values(SupportedLanguage).map((lang) => (
+              {SUPPORTED_LANGUAGES.map((lang) => (
                 <option key={lang} value={lang} className="bg-gray-900">
                   {lang.charAt(0).toUpperCase() + lang.slice(1)}
                 </option>

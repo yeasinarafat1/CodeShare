@@ -4,12 +4,15 @@ import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Code2, List, Plus } from 'lucide-react';
-import { UserAvatar, UserButton } from '@clerk/nextjs';
+import { UserButton } from '@clerk/nextjs';
 
 const Navbar: React.FC = () => {
   const pathname = usePathname();
 
-  const isActive = (path: string) => pathname === path;
+  const isNewActive = pathname === '/new';
+  const isBrowseActive =
+    pathname === '/snippets' ||
+    (pathname.startsWith('/snippets/') && !pathname.startsWith('/snippets/edit'));
 
   return (
     <nav className="border-b border-white/10 bg-gray-900/60 backdrop-blur-md sticky top-0 z-50 shadow-sm">
@@ -28,8 +31,8 @@ const Navbar: React.FC = () => {
             <Link
               href="/new"
               className={`flex items-center space-x-1.5 px-4 py-2 rounded-lg text-sm font-medium transition-all duration-200 ${
-                isActive('/') 
-                  ? 'bg-blue-500/10 text-blue-400 border border-blue-500/20 shadow-[0_0_15px_rgba(59,130,246,0.15)]' 
+                isNewActive
+                  ? 'bg-blue-500/10 text-blue-400 border border-blue-500/20 shadow-[0_0_15px_rgba(59,130,246,0.15)]'
                   : 'text-gray-400 hover:bg-white/5 hover:text-white'
               }`}
             >
@@ -38,10 +41,10 @@ const Navbar: React.FC = () => {
             </Link>
             
             <Link
-              href="/"
+              href="/snippets"
               className={`flex items-center space-x-1.5 px-4 py-2 rounded-lg text-sm font-medium transition-all duration-200 ${
-                isActive('/browse') 
-                  ? 'bg-purple-500/10 text-purple-400 border border-purple-500/20 shadow-[0_0_15px_rgba(168,85,247,0.15)]' 
+                isBrowseActive
+                  ? 'bg-purple-500/10 text-purple-400 border border-purple-500/20 shadow-[0_0_15px_rgba(168,85,247,0.15)]'
                   : 'text-gray-400 hover:bg-white/5 hover:text-white'
               }`}
             >

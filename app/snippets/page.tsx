@@ -6,6 +6,9 @@ import { FileCode, Plus, ArrowLeft } from 'lucide-react';
 import { getAllSnippets } from '@/lib/actions/snipets';
 import SnipetCard from '@/components/SnipetCard';
 
+// Session-scoped page: never prerender it against a missing session.
+export const dynamic = 'force-dynamic';
+
 const SnippetsPage = async () => {
   // getAllSnippets reads the user id from the session itself.
   const result = await getAllSnippets();

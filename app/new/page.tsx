@@ -1,17 +1,13 @@
-// app/page.tsx (Server Component)
+// app/new/page.tsx (Server Component)
 import React from 'react';
-import { auth } from '@clerk/nextjs/server';
 import SnippetEditor from '@/components/SnippetEditor';
 
-const HomePage = async () => {
-  // Get user authentication on server
-  const { userId } = await auth();
-
+const NewSnippetPage = () => {
   return (
     <div className="max-w-6xl mx-auto px-4 py-8">
-      <SnippetEditor userId={userId} />
+      <SnippetEditor />
     </div>
   );
 };
 
-export default HomePage;
+export default NewSnippetPage;

@@ -1,10 +1,13 @@
 // app/saved/page.tsx (Server Component)
 import React from 'react';
 import Link from 'next/link';
-import { Bookmark, ArrowLeft, Search } from 'lucide-react';
+import { Bookmark, ArrowLeft } from 'lucide-react';
 
 import { getSavedSnippetsWithDetails } from '@/lib/actions/snipets';
 import SnipetCard from '@/components/SnipetCard';
+
+// Session-scoped page: never prerender it against a missing session.
+export const dynamic = 'force-dynamic';
 
 const SavedSnippetsPage = async () => {
   // Fetch all saved snippets
@@ -34,16 +37,15 @@ const SavedSnippetsPage = async () => {
               </h1>
             </div>
             <p className="text-gray-400 text-lg">
-              {snippets.length} {snippets.length === 1 ? 'snippet' : 'snippets'} bookmarked from the community
+              {snippets.length} {snippets.length === 1 ? 'snippet' : 'snippets'} saved for later
             </p>
           </div>
           
           <Link
-            href="/explore"
+            href="/new"
             className="inline-flex items-center gap-2 px-6 py-3 bg-gradient-to-r from-yellow-600 to-orange-600 hover:from-yellow-500 hover:to-orange-500 text-white rounded-xl font-semibold transition-all shadow-lg hover:shadow-yellow-500/25 transform hover:-translate-y-0.5"
           >
-            <Search size={20} />
-            Explore More
+            Create New Snippet
           </Link>
         </div>
       </div>
@@ -57,13 +59,13 @@ const SavedSnippetsPage = async () => {
             </div>
             <h2 className="text-2xl font-bold text-gray-200 mb-2">No saved snippets yet</h2>
             <p className="text-gray-400 mb-8 max-w-md">
-              Discover and save code snippets from the community to quickly access them later.
+              Open a shared snippet and press Save to keep it here for later.
             </p>
             <Link 
-              href="/explore" 
+              href="/new" 
               className="px-8 py-3 bg-yellow-600 hover:bg-yellow-500 text-white rounded-xl font-semibold transition-all shadow-lg hover:shadow-yellow-500/25"
             >
-              Explore Community Snippets
+              Create Your First Snippet
             </Link>
           </div>
         ) : (

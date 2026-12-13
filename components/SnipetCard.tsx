@@ -141,17 +141,27 @@ const SnippetCard = ({ snippet, showActions = false, showUnsave = false }: Snipp
             }}
           >
             <div className="flex items-center gap-3 mb-4">
-              <div className="p-3 bg-red-500/10 rounded-full">
-                <AlertTriangle className="text-red-500" size={24} />
+              <div className={`p-3 rounded-full ${showUnsave ? 'bg-yellow-500/10' : 'bg-red-500/10'}`}>
+                {showUnsave ? (
+                  <BookmarkX className="text-yellow-500" size={24} />
+                ) : (
+                  <AlertTriangle className="text-red-500" size={24} />
+                )}
               </div>
-              <h3 className="text-xl font-bold text-white">Delete Snippet</h3>
+              <h3 className="text-xl font-bold text-white">
+                {showUnsave ? 'Remove from Saved' : 'Delete Snippet'}
+              </h3>
             </div>
             
             <p className="text-gray-300 mb-2">
-              Are you sure you want to delete <span className="font-semibold text-white">"{snippet.title}"</span>?
+              {showUnsave ? 'Remove ' : 'Are you sure you want to delete '}
+              <span className="font-semibold text-white">&ldquo;{snippet.title}&rdquo;</span>
+              {showUnsave ? ' from your saved snippets?' : '?'}
             </p>
             <p className="text-gray-400 text-sm mb-6">
-              This action cannot be undone.
+              {showUnsave
+                ? 'The snippet itself is not deleted, and you can save it again later.'
+                : 'This action cannot be undone.'}
             </p>
             
             <div className="flex gap-3">

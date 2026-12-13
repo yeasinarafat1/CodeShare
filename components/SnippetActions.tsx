@@ -2,7 +2,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Copy, Check, Share2, Download, Save, BookmarkCheck } from 'lucide-react';
+import { Check, Share2, Download, Save, BookmarkCheck } from 'lucide-react';
 import { Snippet } from '@/db/schema';
 import { getFileExtension } from '@/lib/utils';
 import { useRouter } from 'next/navigation';

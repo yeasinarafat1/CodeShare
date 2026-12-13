@@ -49,7 +49,7 @@ const EditSnippetPage = async ({ params }: PageProps) => {
         </h1>
       </div>
 
-      <SnippetEditor userId={userId} snippet={snippet} isEditing={true} />
+      <SnippetEditor snippet={snippet} isEditing={true} />
     </div>
   );
 };

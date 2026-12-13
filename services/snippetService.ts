@@ -1,4 +1,4 @@
-import {  CreateSnippetDTO, SupportedLanguage } from '@/app/types';
+import { CreateSnippetDTO } from '@/app/types';
 import { Snippet } from '@/db/schema';
 import { createSnippet as createSnippetAction } from "@/lib/actions/snipets"; // Adjust path
 

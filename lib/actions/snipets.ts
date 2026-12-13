@@ -117,12 +117,14 @@ async function currentUserId(): Promise<string | null> {
 }
 
 export async function createSnippet(formData: unknown): Promise<ActionResult<Snippet>> {
-  try {
-    const userId = await currentUserId();
-    if (!userId) {
-      return { success: false, error: "Not authenticated" };
-    }
+  // auth() runs outside try/catch: Next maps its dynamic-usage signal to a
+  // dynamic render, and swallowing it here would hide that.
+  const userId = await currentUserId();
+  if (!userId) {
+    return { success: false, error: "Not authenticated" };
+  }
 
+  try {
     const parsed = parseSnippetInput(formData);
     if (!parsed.ok) {
       return { success: false, error: parsed.error };
@@ -189,12 +191,12 @@ export async function getSnippetBySlug(slug: string): Promise<ActionResult<Snipp
 
 /** The signed-in user's own snippets, newest first. Never takes a user id. */
 export async function getAllSnippets(): Promise<ActionResult<Snippet[]>> {
-  try {
-    const userId = await currentUserId();
-    if (!userId) {
-      return { success: false, error: "Not authenticated" };
-    }
+  const userId = await currentUserId();
+  if (!userId) {
+    return { success: false, error: "Not authenticated" };
+  }
 
+  try {
     const allSnippets = await db
       .select()
       .from(snippets)
@@ -209,11 +211,12 @@ export async function getAllSnippets(): Promise<ActionResult<Snippet[]>> {
 }
 
 export async function deleteSnippet(id: string): Promise<ActionResult<null>> {
+  const userId = await currentUserId();
+  if (!userId) {
+    return { success: false, error: "Not authenticated" };
+  }
+
   try {
-    const userId = await currentUserId();
-    if (!userId) {
-      return { success: false, error: "Not authenticated" };
-    }
     if (!isUuid(id)) {
       return { success: false, error: "Snippet not found" };
     }
@@ -243,11 +246,12 @@ export async function updateSnippet(
   id: string,
   data: unknown
 ): Promise<ActionResult<Snippet>> {
+  const userId = await currentUserId();
+  if (!userId) {
+    return { success: false, error: "Not authenticated" };
+  }
+
   try {
-    const userId = await currentUserId();
-    if (!userId) {
-      return { success: false, error: "Not authenticated" };
-    }
     if (!isUuid(id)) {
       return { success: false, error: "Snippet not found" };
     }
@@ -289,11 +293,12 @@ export async function updateSnippet(
 }
 
 export async function saved_snippet(id: string): Promise<ActionResult<null>> {
+  const userId = await currentUserId();
+  if (!userId) {
+    return { success: false, error: "Not authenticated" };
+  }
+
   try {
-    const userId = await currentUserId();
-    if (!userId) {
-      return { success: false, error: "Not authenticated" };
-    }
     if (!isUuid(id)) {
       return { success: false, error: "Snippet not found" };
     }
@@ -345,11 +350,12 @@ export async function saved_snippet(id: string): Promise<ActionResult<null>> {
 export async function remove_saved_snippet(
   snippet_id: string
 ): Promise<ActionResult<null>> {
+  const userId = await currentUserId();
+  if (!userId) {
+    return { success: false, error: "Not authenticated" };
+  }
+
   try {
-    const userId = await currentUserId();
-    if (!userId) {
-      return { success: false, error: "Not authenticated" };
-    }
     if (!isUuid(snippet_id)) {
       return { success: false, error: "Snippet not found" };
     }
@@ -374,12 +380,12 @@ export async function remove_saved_snippet(
 }
 
 export async function checkIfSnippetSaved(id: string): Promise<{ isSaved: boolean }> {
-  try {
-    const userId = await currentUserId();
-    if (!userId || !isUuid(id)) {
-      return { isSaved: false };
-    }
+  const userId = await currentUserId();
+  if (!userId || !isUuid(id)) {
+    return { isSaved: false };
+  }
 
+  try {
     const [savedSnippet] = await db
       .select({ id: SavedSnippets.id })
       .from(SavedSnippets)
@@ -399,12 +405,12 @@ export async function checkIfSnippetSaved(id: string): Promise<{ isSaved: boolea
 }
 
 export async function getSavedSnippetsWithDetails(): Promise<ActionResult<Snippet[]>> {
-  try {
-    const userId = await currentUserId();
-    if (!userId) {
-      return { success: false, error: "Not authenticated" };
-    }
+  const userId = await currentUserId();
+  if (!userId) {
+    return { success: false, error: "Not authenticated" };
+  }
 
+  try {
     const savedSnippets = await db
       .select({ snippet: snippets })
       .from(SavedSnippets)

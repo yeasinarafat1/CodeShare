@@ -4,7 +4,6 @@ import React from 'react';
 import dynamic from 'next/dynamic';
 import { Copy, Check } from 'lucide-react';
 import type { OnMount } from '@monaco-editor/react';
-import { SupportedLanguage } from '../app/types';
 
 // Dynamically import Monaco Editor with SSR disabled
 const Editor = dynamic(() => import('@monaco-editor/react'), {
@@ -36,7 +35,7 @@ const EditorWrapper: React.FC<EditorWrapperProps> = ({
 }) => {
   const [copied, setCopied] = React.useState(false);
 
-  // Helper to map your Enum to Monaco's expected Language ID and File Extension
+  // Helper to map our language ids to Monaco's expected Language ID and file extension
   // This is crucial for TSX/JSX tag parsing
   const getEditorConfig = (lang: string) => {
     switch (lang.toLowerCase()) {
