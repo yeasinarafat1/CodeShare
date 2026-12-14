@@ -21,6 +21,9 @@ export const SUPPORTED_LANGUAGES = [
   "json",
   "markdown",
   "yaml",
+  // Not a language in the editor sense: files whose extension tells us nothing
+  // (or none at all) are stored as plaintext rather than guessed at.
+  "plaintext",
 ] as const;
 
 export type SupportedLanguage = (typeof SUPPORTED_LANGUAGES)[number];

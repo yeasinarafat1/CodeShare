@@ -178,4 +178,9 @@ data:
     - 1
     - 2
     - 3`,
+
+  // Nothing to lint, nothing to highlight: a buffer that stays empty would make
+  // a new `.txt` file look broken, so it gets one line of usage instead.
+  plaintext: `Write anything here. This file has no known language, so it is
+stored as plain text.`,
 };

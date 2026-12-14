@@ -45,6 +45,9 @@ const EditorWrapper: React.FC<EditorWrapperProps> = ({
         return { language: 'typescript', path: 'file.tsx' };
       case 'typescript':
         return { language: 'typescript', path: 'file.ts' };
+      case 'plaintext':
+        // Monaco calls the bare language "plaintext"; the path gives it a .txt icon.
+        return { language: 'plaintext', path: 'file.txt' };
       case 'javascript':
         return { language: 'javascript', path: 'file.js' };
       default:
