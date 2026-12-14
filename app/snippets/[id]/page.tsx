@@ -49,6 +49,8 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 const ViewSnippetPage = async ({ params }: PageProps) => {
   const { id: slug } = await params;
   
+  // Deliberately public: a shared snippet must open for a signed-out visitor.
+  // `auth()` is read for owner/saved state only, never as a gate.
   const { userId } = await auth();
   
   const result = await getSnippetBySlug(slug);

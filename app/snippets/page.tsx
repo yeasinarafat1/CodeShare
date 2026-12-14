@@ -1,5 +1,6 @@
 // app/snippets/page.tsx (Server Component) — "My Library", root of the tree.
 import React from 'react';
+import { auth } from '@clerk/nextjs/server';
 
 import LibraryList from '@/components/LibraryList';
 import { listFolders } from '@/lib/actions/folders';
@@ -11,6 +12,9 @@ export const dynamic = 'force-dynamic';
 export const metadata = { title: 'My Library · CodeShare' };
 
 const SnippetsPage = async () => {
+  // Resource-based auth check: the tree is never rendered without a session.
+  await auth.protect();
+
   const foldersResult = await listFolders();
   const allFolders = foldersResult.success ? foldersResult.data : [];
 

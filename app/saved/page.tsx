@@ -2,6 +2,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { Bookmark, ArrowLeft } from 'lucide-react';
+import { auth } from '@clerk/nextjs/server';
 
 import { getSavedSnippetsWithDetails } from '@/lib/actions/snipets';
 import SnipetCard from '@/components/SnipetCard';
@@ -10,6 +11,9 @@ import SnipetCard from '@/components/SnipetCard';
 export const dynamic = 'force-dynamic';
 
 const SavedSnippetsPage = async () => {
+  // Resource-based auth check: no session means a redirect to sign-in.
+  await auth.protect();
+
   // Fetch all saved snippets
   const result = await getSavedSnippetsWithDetails();
   const snippets = result.success && result.data ? result.data : [];

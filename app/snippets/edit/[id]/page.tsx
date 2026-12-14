@@ -3,6 +3,7 @@ import React from 'react';
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
+import { auth } from '@clerk/nextjs/server';
 
 import SnippetEditor from '@/components/SnippetEditor';
 import { listFolders } from '@/lib/actions/folders';
@@ -15,6 +16,10 @@ interface PageProps {
 }
 
 const EditSnippetPage = async ({ params }: PageProps) => {
+  // Resource-based auth check: editing always needs a session. Ownership is a
+  // separate question, answered by the scoped query below.
+  await auth.protect();
+
   const { id: slug } = await params;
 
   // Owner-only read: someone else's snippet is simply not found here, so the

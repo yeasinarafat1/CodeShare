@@ -2,6 +2,7 @@
 import React from 'react';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import { auth } from '@clerk/nextjs/server';
 
 import LibraryList from '@/components/LibraryList';
 import { getFolderBreadcrumb, getFolderById, listFolders } from '@/lib/actions/folders';
@@ -14,6 +15,8 @@ interface PageProps {
 // Session-scoped page: never prerender it against a missing session.
 export const dynamic = 'force-dynamic';
 
+// Runs before the page's redirect check can fire, and leaks nothing: the lookup
+// is ownership-scoped, so a missing session only ever yields a generic title.
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { id } = await params;
   const result = await getFolderById(id);
@@ -24,6 +27,9 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 }
 
 const FolderPage = async ({ params }: PageProps) => {
+  // Resource-based auth check: no session means a redirect to sign-in.
+  await auth.protect();
+
   const { id } = await params;
 
   // Ownership is in the query, so another user's id is indistinguishable from a
