@@ -31,13 +31,6 @@ Newest first inside each section. The maintenance rules live in `AGENTS.md` Rule
 - **Verified:** n/a.
 - **Where:** `package.json`, `package-lock.json`.
 
-### O3. Clerk `createRouteMatcher` deprecation warning on every boot
-- **Symptom:** `"createRouteMatcher" is deprecated and will be removed in the next major release`.
-- **Cause:** `proxy.ts` uses the old path-matching API; Clerk now recommends resource-based checks.
-- **Fix (not applied):** the actions already call `auth()` themselves — drop the matcher from `proxy.ts` and rely on per-page/per-action checks.
-- **Verified:** n/a, cosmetic today.
-- **Where:** `proxy.ts`.
-
 ### O4. Folder depth cap of 10 is verified by reading code, not by a browser run
 - **Symptom:** `MAX_FOLDER_DEPTH` refuses an 11th level with "Too deep"; nobody has clicked to it.
 - **Cause:** reaching it in the UI needs ten nested folders.
@@ -55,6 +48,20 @@ Newest first inside each section. The maintenance rules live in `AGENTS.md` Rule
 ---
 
 ## Resolved
+
+### 2026-12-14 — `auth.protect()` in a page answers 200 with the redirect inside the stream, not a 307
+- **Symptom:** with `curl` and no cookies, `/`, `/new`, `/saved`, `/snippets`, `/folders/<id>` all returned **200** although the Clerk headers said `x-clerk-auth-status: signed-out`; only the body showed `NEXT_REDIRECT;replace;http://localhost:3000/sign-in?redirect_url=…`.
+- **Cause:** these pages are `force-dynamic` and stream, so Next has already flushed the layout shell before the component's first statement throws the redirect; there is no status line left to change. Not a hole — nothing was fetched, and the body held no page data (checked for the hero heading, snippet titles, editor markup: all absent).
+- **Fix:** nothing to fix; documented so the 200 is not mistaken for "protection failed". Test protection by grepping the stream for `NEXT_REDIRECT;replace;.../sign-in`, not by the status code. A Clerk dev instance adds a second wrinkle: a request without the dev-browser cookie gets the handshake response (`x-clerk-auth-reason: dev-browser-missing`) instead of a plain redirect.
+- **Verified:** all five routes carry the sign-in redirect with `redirect_url` preserved; `/snippets/aXc9WF6O` still renders for a signed-out visitor (200 + `Author:`), i.e. the public page stayed public.
+- **Where:** `app/page.tsx`, `app/new/page.tsx`, `app/saved/page.tsx`, `app/snippets/page.tsx`, `app/folders/[id]/page.tsx`, `app/snippets/edit/[id]/page.tsx`.
+
+### 2026-12-14 — `ClerkProvider telemetry={false}` did not silence the boot telemetry notice
+- **Symptom:** after adding `telemetry={false}` to `<ClerkProvider>`, `next dev` still printed `Attention: Clerk collects telemetry data from its SDKs…`.
+- **Cause:** two different gates. The prop switches off the **browser** SDK; the notice is printed by the **backend** SDK at import time and only reads the env var. Clerk's env-variable table lists `NEXT_PUBLIC_CLERK_TELEMETRY_DISABLED` for Next.js, but that is the client one — the server notice obeys `CLERK_TELEMETRY_DISABLED`.
+- **Fix:** kept `telemetry={false}` for the client side; the server notice needs `CLERK_TELEMETRY_DISABLED=1` in `.env.local`, which is the user's file to edit (not written here).
+- **Verified:** `CLERK_TELEMETRY_DISABLED=1 npm run dev` → `grep -ci telemetry .dev-server.log` = 0; without it the same grep = 2. Plain `node -e "import '@clerk/nextjs/server'"` cannot be used to test this (bare specifier fails to resolve from an eval context).
+- **Where:** `app/layout.tsx`, `.env.local` (untouched).
 
 ### 2026-12-14 — Debug logs polluted `git status`, and two superseded stashes lingered
 - **Symptom:** `.dev-server.log` / `.build.log` untracked after every session, and `git stash list` still held two branch-switch stashes next to a dirty `progress.md`.

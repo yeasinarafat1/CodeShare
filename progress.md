@@ -15,8 +15,22 @@ backfilled from this whole project up to today). `AGENTS.md` gained **Rule 3**, 
 mandatory during a session, and the session-start line now reads `progress.md` → `ISSUES.md` → newest
 `task/` file.
 
+**Task 4 done — the `createRouteMatcher` deprecation warning is gone.** Branch `fix/clerk-resource-auth`
+(off `feat/nested-folders`). `proxy.ts` is now a bare `clerkMiddleware()`; the session check moved onto the
+six pages that used to rely on the matcher, as `await auth.protect()` before any fetch. `telemetry={false}`
+added to `<ClerkProvider>` — it does **not** silence the boot notice, `CLERK_TELEMETRY_DISABLED=1` does
+(`ISSUES.md`). Dev server running on `:3000`, log `.dev-server.log`. `tsc` 0, `lint` 0, `build` 0, all
+routes dynamic.
+
+**A 200 is not a failure here:** a protected page streams the layout shell and then puts the sign-in
+redirect inside the RSC body, so `curl` sees 200 with `NEXT_REDIRECT;replace;…/sign-in?redirect_url=…`.
+Grep for that, not the status code.
+
 ## Next step
 
+0. **Signed-in walk of Task 4 was not done** (no credentials here): click through create, edit, save/unsave,
+move, delete and the folder UI, then push `fix/clerk-resource-auth` (not pushed) and decide whether to add
+`CLERK_TELEMETRY_DISABLED=1` to `.env.local` to drop the last Clerk banner.
 1. **Open the PR — one click left.** Both branches are pushed: `origin/feat/nested-folders` at `061a988`,
    `origin/fix/security-hardening` at `f2f9f1a`. `gh` is not installed and neither `GITHUB_TOKEN` nor
    `GH_TOKEN` is set, so the PR body is saved in `task/pr-description.md` and the compare page was opened
@@ -120,6 +134,14 @@ Open items the user can pick up:
   "Production Keys are only allowed for domain codeshare.arafatlab.bond".
 
 ## Done
+
+### 2026-12-14 — Task 4: resource-based Clerk auth
+Replaced the deprecated `createRouteMatcher` in `proxy.ts` with `await auth.protect()` on the six protected
+pages (`/`, `/new`, `/saved`, `/snippets`, `/folders/[id]`, `/snippets/edit/[id]`); `/snippets/<slug>` stays
+public by design. `telemetry={false}` on `<ClerkProvider>`. Noted in `ISSUES.md` that such a page answers
+200 with an in-stream redirect (not 307) and that only `CLERK_TELEMETRY_DISABLED=1` silences the boot
+notice. Verified: boot log has no deprecation line, signed-out curl gets the sign-in redirect on all six,
+public shared snippet still renders, `tsc`/`lint`/`build` all exit 0. Not verified: signed-in UI walk.
 
 - (today) **Review fix 2 — `task/prompt3.md` rollback bullet**: the documented rollback dropped objects but
   left the `0002` row in `drizzle.__drizzle_migrations`, so the next `migrate` would see nothing pending.
