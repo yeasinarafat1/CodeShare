@@ -1,4 +1,5 @@
 import { type Metadata } from 'next'
+import { Suspense } from 'react'
 import { ClerkProvider } from '@clerk/nextjs'
 import { Geist, Geist_Mono } from 'next/font/google'
 import './globals.css'
@@ -41,7 +42,14 @@ export default function RootLayout({
           className={`${geistSans.variable} ${geistMono.variable} antialiased`}
           suppressHydrationWarning
         >
-          <Navbar/>
+          {/*
+            Navbar reads `?tab=` to highlight the Browse pill, and
+            useSearchParams() needs a Suspense boundary or the static
+            /_not-found page fails to prerender.
+          */}
+          <Suspense fallback={<div className="h-16 border-b border-white/10" />}>
+            <Navbar/>
+          </Suspense>
           {children}
         </body>
       </html>
