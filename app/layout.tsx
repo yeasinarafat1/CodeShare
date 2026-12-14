@@ -24,8 +24,11 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode
 }>) {
+  // `telemetry={false}` stops the development-instance telemetry notice and the
+  // event sending behind it; Clerk's docs list it alongside
+  // NEXT_PUBLIC_CLERK_TELEMETRY_DISABLED=1 as the opt-out.
   return (
-    <ClerkProvider>
+    <ClerkProvider telemetry={false}>
       {/*
         `suppressHydrationWarning` on <html>/<body> is deliberate: browser extensions
         (ColorZilla, CRX emulators, Grammarly, ...) add attributes such as
