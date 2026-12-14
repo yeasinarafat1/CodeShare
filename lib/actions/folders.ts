@@ -107,13 +107,11 @@ async function loadFolders(userId: string): Promise<FolderNode[]> {
     .where(eq(folders.user_id, userId));
 }
 
-function revalidateFolderViews(folderIds: string[]) {
+// `/` renders both tabs, so it covers the tree; `/new` reads the folder list.
+// The old /snippets and /folders/<id> pages are redirects now — nothing to do.
+function revalidateFolderViews() {
   revalidatePath("/");
-  revalidatePath("/snippets");
   revalidatePath("/new");
-  for (const id of folderIds) {
-    revalidatePath(`/folders/${id}`);
-  }
 }
 
 export async function listFolders(): Promise<ActionResult<FolderWithCounts[]>> {
@@ -318,7 +316,7 @@ export async function createFolder(input: unknown): Promise<ActionResult<FolderN
         parent_id: folders.parent_id,
       });
 
-    revalidateFolderViews(parentId ? [parentId] : []);
+    revalidateFolderViews();
 
     return { success: true, data: created };
   } catch (error) {
@@ -363,7 +361,7 @@ export async function renameFolder(
       return { success: false, error: "Folder not found" };
     }
 
-    revalidateFolderViews([id, ...(updated.parent_id ? [updated.parent_id] : [])]);
+    revalidateFolderViews();
 
     return { success: true, data: updated };
   } catch (error) {
@@ -440,7 +438,7 @@ export async function deleteFolder(
       statements as unknown as [typeof unfileSnippets, ...typeof unfileSnippets[]]
     );
 
-    revalidateFolderViews([id, ...subtreeIds]);
+    revalidateFolderViews();
 
     return {
       success: true,
@@ -451,6 +449,79 @@ export async function deleteFolder(
       return { success: false, error: NOT_EMPTY };
     }
     console.error("Error deleting folder:", error);
+    return { success: false, error: "Failed to delete folder" };
+  }
+}
+
+/**
+ * Deletes a folder and everything below it: every file filed anywhere in the
+ * subtree, then the folders deepest level first (the parent FK is `restrict`).
+ * Nothing is unfiled — that is what `deleteFolder` does, for the pages that
+ * still offer it. Returns the totals the confirmation dialog promised.
+ */
+export async function deleteFolderWithFiles(
+  id: string
+): Promise<ActionResult<{ folders: number; snippets: number }>> {
+  const userId = await currentUserId();
+  if (!userId) {
+    return { success: false, error: "Not authenticated" };
+  }
+
+  try {
+    if (!isUuid(id)) {
+      return { success: false, error: "Folder not found" };
+    }
+
+    const allFolders = await loadFolders(userId);
+    if (!allFolders.some((folder) => folder.id === id)) {
+      return { success: false, error: "Folder not found" };
+    }
+
+    const subtreeIds = [id, ...getDescendantIds(allFolders, id)];
+
+    const [counts] = await db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(snippets)
+      .where(
+        and(eq(snippets.user_id, userId), inArray(snippets.folder_id, subtreeIds))
+      );
+
+    const snippetCount = counts?.count ?? 0;
+    const levels = groupIdsDeepestFirst(allFolders, subtreeIds);
+
+    const deleteSnippets = db
+      .delete(snippets)
+      .where(
+        and(eq(snippets.user_id, userId), inArray(snippets.folder_id, subtreeIds))
+      );
+
+    const deleteStatements = levels.map((level) =>
+      db
+        .delete(folders)
+        .where(and(eq(folders.user_id, userId), inArray(folders.id, level)))
+    );
+
+    const statements = [deleteSnippets, ...deleteStatements];
+
+    // One transaction: a half-deleted subtree would leave rows no UI can reach.
+    await db.batch(
+      statements as unknown as [
+        typeof deleteSnippets,
+        ...typeof deleteSnippets[],
+      ]
+    );
+
+    revalidateFolderViews();
+
+    return {
+      success: true,
+      data: { folders: subtreeIds.length, snippets: snippetCount },
+    };
+  } catch (error) {
+    if (errorCode(error) === "23503") {
+      return { success: false, error: NOT_EMPTY };
+    }
+    console.error("Error deleting folder with files:", error);
     return { success: false, error: "Failed to delete folder" };
   }
 }
@@ -495,7 +566,7 @@ export async function moveSnippet(
       return { success: false, error: "Snippet not found" };
     }
 
-    revalidateFolderViews(folderId ? [folderId] : []);
+    revalidateFolderViews();
     revalidatePath(`/snippets/${updated.slug}`);
 
     return { success: true, data: null };
