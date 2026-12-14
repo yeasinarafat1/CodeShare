@@ -26,19 +26,33 @@ routes dynamic.
 redirect inside the RSC body, so `curl` sees 200 with `NEXT_REDIRECT;replace;…/sign-in?redirect_url=…`.
 Grep for that, not the status code.
 
+**Task 5 done — Home has the two tabs, and the folder pages are gone.** Branch `feat/home-tabs` (off
+`fix/clerk-resource-auth`), four commits, not pushed. `/?tab=snippets` lists unfiled + saved snippets;
+`/?tab=codebase` is the tree + Monaco (inline new file/folder, inline rename, right-click/`…` menu, counted
+subtree delete, Save + Ctrl/Cmd+S, unsaved guard, mobile drawer). `/snippets` and `/folders/<id>` are now
+`permanentRedirect` stubs; `LibraryList` is deleted. `tsc` 0, `lint` 0, `build` 0.
+
+**One gate before deploying:** `migrations/0003_sticky_glorian.sql` (`ALTER TYPE language ADD VALUE
+'plaintext'`) is generated but **not applied** — any file with an unknown extension fails until it is.
+Applying it needs its own approval.
+
 ## Next step
 
-0. **Signed-in walk of Task 4 was not done** (no credentials here): click through create, edit, save/unsave,
+0. **Signed-in walk of Task 5** (no credentials here): create folder → nested folder → new `index.ts` → edit →
+Ctrl+S → reload; rename a file so its extension changes; delete a folder and check the counts match what
+vanished; open the drawer at ~390px; trigger the unsaved-changes prompt. Then decide on
+`migrate` for `0003` (`plaintext`).
+1. **Signed-in walk of Task 4 was not done** (no credentials here): click through create, edit, save/unsave,
 move, delete and the folder UI, then push `fix/clerk-resource-auth` (not pushed) and decide whether to add
 `CLERK_TELEMETRY_DISABLED=1` to `.env.local` to drop the last Clerk banner.
-1. **Open the PR — one click left.** Both branches are pushed: `origin/feat/nested-folders` at `061a988`,
+2. **Open the PR — one click left.** Both branches are pushed: `origin/feat/nested-folders` at `061a988`,
    `origin/fix/security-hardening` at `f2f9f1a`. `gh` is not installed and neither `GITHUB_TOKEN` nor
    `GH_TOKEN` is set, so the PR body is saved in `task/pr-description.md` and the compare page was opened
    in the browser — create it from `main...feat/nested-folders` (or use the stacked pair). Install `gh`
    if PRs should be created from here in future.
-2. **User verification of the folder UI** is the last untested thing: signed in, create a snippet,
+3. **User verification of the folder UI** is the last untested thing: signed in, create a snippet,
    `DSA / Graphs`, nest a third level, move in and out, old shared `/snippets/<slug>` signed out.
-3. Housekeeping: untracked `.dev-server.log` / `.build.log` (see `ISSUES.md` O5), two stashes to drop,
+4. Housekeeping: untracked `.dev-server.log` / `.build.log` (see `ISSUES.md` O5), two stashes to drop,
    and merge + deploy after review.
 
 ## Session history (task 3, kept for the record)
@@ -134,6 +148,13 @@ Open items the user can pick up:
   "Production Keys are only allowed for domain codeshare.arafatlab.bond".
 
 ## Done
+
+### 2026-12-14 — Task 5: Home tabs (Snippets / Codebase)
+Home split into two tabs with the tree + Monaco codebase; new slim `listSnippetTree()` (no `code`), per-folder
+case-insensitive file names, extension→language with a new `plaintext` value, `deleteFolderWithFiles()` for the
+whole subtree, `/snippets` + `/folders/<id>` replaced by redirects, `LibraryList` deleted, `NavBar` Browse →
+`/?tab=codebase`. Verified: `tsc`/`lint`/`build` 0, signed-out redirects, tree helpers through a temporary
+probe (deleted), public snippet view intact. Not verified: signed-in UI walk; `0003` migration not applied.
 
 ### 2026-12-14 — Task 4: resource-based Clerk auth
 Replaced the deprecated `createRouteMatcher` in `proxy.ts` with `await auth.protect()` on the six protected

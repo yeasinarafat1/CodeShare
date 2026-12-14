@@ -49,6 +49,27 @@ Newest first inside each section. The maintenance rules live in `AGENTS.md` Rule
 
 ## Resolved
 
+### 2026-12-14 — `npm run build` failed on `/_not-found`: "useSearchParams() should be wrapped in a suspense boundary"
+- **Symptom:** `Error occurred prerendering page "_not-found"` / `useSearchParams() should be wrapped in a suspense boundary at page "/404"`, build exit 1.
+- **Cause:** adding `useSearchParams()` to `components/NavBar.tsx` (to highlight the Browse pill on `?tab=codebase`) put a client hook that forces CSR bailout inside the **root layout**, which the otherwise static `/_not-found` page also renders.
+- **Fix:** wrapped `<Navbar/>` in `<Suspense fallback={<div className="h-16 border-b border-white/10" />}>` in `app/layout.tsx` — a boundary, not a `dynamic = 'force-dynamic'`, so the 404 page stays static. (`Suspense` comes from `react`, not `next`: `import { Suspense } from 'react'`.)
+- **Verified:** `npm run build` exit 0 with `/_not-found` still marked `○` (static); `tsc`/`lint` clean.
+- **Where:** `app/layout.tsx`, `components/NavBar.tsx`.
+
+### 2026-12-14 — React Compiler lint refused two "sync state to props" effects
+- **Symptom:** `error Error: Calling setState synchronously within an effect can trigger cascading renders … react-hooks/set-state-in-effect` in `CodebaseExplorer` (auto-expanding the open file's ancestors) and `CodebaseWorkspace` (adopting a deep-linked file).
+- **Cause:** both effects copied props into state. The project's eslint config runs the React Compiler rules, which reject that pattern outright.
+- **Fix:** derived instead of synced. Explorer: `overrides: Map<id, boolean>` layered over a memoised `ancestorIds` Set (`isExpanded = overrides.get(id) ?? ancestorIds.has(id)`). Workspace: `initialFile` feeds `useState` initialisers only, with a comment saying a later `router.refresh()` must not overwrite the buffer.
+- **Verified:** `npm run lint` exit 0; `tsc` clean; a temporary probe route returned the expected tree/path/totals.
+- **Where:** `components/CodebaseExplorer.tsx`, `components/CodebaseWorkspace.tsx`.
+
+### 2026-12-14 — A temporary route under `app/__probe` answered 404
+- **Symptom:** `GET /__probe 404` although `app/__probe/route.ts` existed and typechecked.
+- **Cause:** a leading `_` marks a **private folder** in the App Router (same rule as `_components`), so the route is never registered.
+- **Fix:** renamed to `app/probe-check/route.ts`, used it to check the pure tree helpers, then deleted it.
+- **Verified:** the probe returned the expected JSON before removal; `git status` shows no leftover.
+- **Where:** deleted; no trace in the repo.
+
 ### 2026-12-14 — `auth.protect()` in a page answers 200 with the redirect inside the stream, not a 307
 - **Symptom:** with `curl` and no cookies, `/`, `/new`, `/saved`, `/snippets`, `/folders/<id>` all returned **200** although the Clerk headers said `x-clerk-auth-status: signed-out`; only the body showed `NEXT_REDIRECT;replace;http://localhost:3000/sign-in?redirect_url=…`.
 - **Cause:** these pages are `force-dynamic` and stream, so Next has already flushed the layout shell before the component's first statement throws the redirect; there is no status line left to change. Not a hole — nothing was fetched, and the body held no page data (checked for the hero heading, snippet titles, editor markup: all absent).
