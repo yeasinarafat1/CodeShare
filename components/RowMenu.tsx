@@ -62,7 +62,9 @@ const RowMenu: React.FC<RowMenuProps> = ({ anchor, items, onClose }) => {
     top = Math.max(GUTTER, top);
 
     setPosition({ left, top });
-  }, [anchor]);
+    // items.length too: the folder share probe adds "Revoke link" after the
+    // first measure, and the taller menu must be clamped again.
+  }, [anchor, items.length]);
 
   React.useEffect(() => {
     const onPointerDown = (event: MouseEvent) => {

@@ -10,6 +10,7 @@ import CodebaseExplorer from '@/components/CodebaseExplorer';
 import CodebasePane from '@/components/CodebasePane';
 import { getSnippetForEdit, updateSnippet } from '@/lib/actions/snipets';
 import { pathTo, toOpenFile, type CodebaseNode, type OpenFile } from '@/lib/codebase';
+import { NAVIGATE_EVENT, type NavigateDetail } from '@/lib/navigation';
 import type { FolderNode } from '@/lib/folders';
 
 interface WorkspaceProps {
@@ -52,60 +53,78 @@ const CodebaseWorkspace: React.FC<WorkspaceProps> = ({ project, root, folders, i
     setError(null);
     setNotFound(false);
 
-    const result = await getSnippetForEdit(slug);
+    try {
+      const result = await getSnippetForEdit(slug);
 
-    setLoading(false);
-    if (!result.success) {
+      if (!result.success) {
+        setFile(null);
+        setBuffer('');
+        setSavedCode('');
+        setNotFound(true);
+        return;
+      }
+
+      const next = toOpenFile(result.data);
+      setFile(next);
+      setBuffer(next.code);
+      setSavedCode(next.code);
+      setDrawerOpen(false);
+      // Keep `project` in the URL: a router.refresh() (Save, tree change) re-renders
+      // this page from its own URL, and without the project id it would fall back
+      // to the project list and close the file the user is editing.
+      window.history.replaceState(
+        null,
+        '',
+        `/?tab=codebase&project=${project.id}&file=${next.slug}`
+      );
+    } catch {
+      // A rejected action (e.g. an HTML 502 during a deploy) must not leave the
+      // pane on "loading" forever.
       setFile(null);
       setBuffer('');
       setSavedCode('');
-      setNotFound(true);
-      return;
+      setError('Could not open that file. Check your connection and try again.');
+    } finally {
+      setLoading(false);
     }
-
-    const next = toOpenFile(result.data);
-    setFile(next);
-    setBuffer(next.code);
-    setSavedCode(next.code);
-    setDrawerOpen(false);
-    // Keep `project` in the URL: a router.refresh() (Save, tree change) re-renders
-    // this page from its own URL, and without the project id it would fall back
-    // to the project list and close the file the user is editing.
-    window.history.replaceState(
-      null,
-      '',
-      `/?tab=codebase&project=${project.id}&file=${next.slug}`
-    );
   }, [project.id]);
 
   const save = React.useCallback(async (): Promise<boolean> => {
-    if (!file) {
+    // Blocked while another file loads: the buffer on screen may be about to be
+    // replaced, and saving it would write the old code under the new file.
+    if (!file || loading) {
       return false;
     }
 
     setSaving(true);
     setError(null);
 
-    const result = await updateSnippet(file.id, {
-      title: file.title,
-      language: file.language,
-      code: buffer,
-      folder_id: file.folder_id,
-    });
+    try {
+      // Content only: title, language and folder belong to the rename/move
+      // paths, so a rename that landed mid-save can not be reverted here.
+      const result = await updateSnippet(file.id, { code: buffer });
 
-    setSaving(false);
+      if (!result.success) {
+        // Keep the buffer dirty: losing the edit here would be the worst outcome.
+        setError(result.error);
+        return false;
+      }
 
-    if (!result.success) {
-      // Keep the buffer dirty: losing the edit here would be the worst outcome.
-      setError(result.error);
+      setSavedCode(buffer);
+      // Functional update keyed on the id: keep whatever metadata a rename
+      // reread may have refreshed while the save was in flight.
+      setFile((current) =>
+        current && current.id === file.id ? { ...current, code: buffer } : current
+      );
+      router.refresh();
+      return true;
+    } catch {
+      setError('Could not save. Check your connection and try again.');
       return false;
+    } finally {
+      setSaving(false);
     }
-
-    setSavedCode(buffer);
-    setFile({ ...file, code: buffer });
-    router.refresh();
-    return true;
-  }, [buffer, file, router]);
+  }, [buffer, file, loading, router]);
 
   const runPending = React.useCallback(
     (action: PendingAction) => {
@@ -138,7 +157,7 @@ const CodebaseWorkspace: React.FC<WorkspaceProps> = ({ project, root, folders, i
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
         event.preventDefault();
-        if (dirty && !saving) {
+        if (dirty && !saving && !loading) {
           void save();
         }
       }
@@ -146,7 +165,7 @@ const CodebaseWorkspace: React.FC<WorkspaceProps> = ({ project, root, folders, i
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [dirty, save, saving]);
+  }, [dirty, loading, save, saving]);
 
   // Closing the tab with unsaved edits gets the browser's own warning.
   React.useEffect(() => {
@@ -194,6 +213,27 @@ const CodebaseWorkspace: React.FC<WorkspaceProps> = ({ project, root, folders, i
     return () => document.removeEventListener('click', onClick, true);
   }, [dirty]);
 
+  // Programmatic navigation (the search box) asks before routing: while the
+  // buffer is dirty we answer with the same dialog; a clean buffer lets the
+  // caller's router.replace run immediately (no listener is attached).
+  React.useEffect(() => {
+    if (!dirty) {
+      return;
+    }
+
+    const onNavigate = (event: Event) => {
+      const detail = (event as CustomEvent<NavigateDetail>).detail;
+      if (!detail?.href) {
+        return;
+      }
+      event.preventDefault();
+      setPending({ kind: 'href', href: detail.href });
+    };
+
+    window.addEventListener(NAVIGATE_EVENT, onNavigate);
+    return () => window.removeEventListener(NAVIGATE_EVENT, onNavigate);
+  }, [dirty]);
+
   const onOpenFileChanged = React.useCallback(
     (action: 'renamed' | 'deleted', slug: string) => {
       setFile((current) => {
@@ -214,15 +254,19 @@ const CodebaseWorkspace: React.FC<WorkspaceProps> = ({ project, root, folders, i
       if (action === 'renamed') {
         // The title (and possibly the language) changed: re-read the row but keep
         // the buffer, which may hold edits on top of the rename.
-        void getSnippetForEdit(slug).then((result) => {
-          if (result.success) {
-            setFile((current) =>
-              current?.slug === slug
-                ? { ...current, title: result.data.title, language: result.data.language }
-                : current
-            );
-          }
-        });
+        void getSnippetForEdit(slug)
+          .then((result) => {
+            if (result.success) {
+              setFile((current) =>
+                current?.slug === slug
+                  ? { ...current, title: result.data.title, language: result.data.language }
+                  : current
+              );
+            }
+          })
+          .catch(() => {
+            // Best-effort refresh: keep the buffer and the metadata we have.
+          });
       }
     },
     []
@@ -315,14 +359,16 @@ const CodebaseWorkspace: React.FC<WorkspaceProps> = ({ project, root, folders, i
                   setBuffer(savedCode);
                   runPending(action);
                 }}
-                className="flex-1 rounded-lg border border-gray-700 bg-gray-800 px-4 py-2.5 font-medium text-gray-300 transition-colors hover:bg-gray-700"
+                disabled={saving}
+                className="flex-1 rounded-lg border border-gray-700 bg-gray-800 px-4 py-2.5 font-medium text-gray-300 transition-colors hover:bg-gray-700 disabled:opacity-50"
               >
                 Discard
               </button>
               <button
                 type="button"
                 onClick={() => setPending(null)}
-                className="flex-1 rounded-lg border border-transparent px-4 py-2.5 font-medium text-gray-400 transition-colors hover:text-white"
+                disabled={saving}
+                className="flex-1 rounded-lg border border-transparent px-4 py-2.5 font-medium text-gray-400 transition-colors hover:text-white disabled:opacity-50"
               >
                 Cancel
               </button>

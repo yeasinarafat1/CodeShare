@@ -22,11 +22,15 @@ const ShareButton: React.FC<ShareButtonProps> = ({ projectId, projectName }) => 
   // Already shared? Show Revoke right away.
   React.useEffect(() => {
     let alive = true;
-    void getFolderShare(projectId).then((result) => {
-      if (alive && result.success) {
-        setToken(result.data.token);
-      }
-    });
+    void getFolderShare(projectId)
+      .then((result) => {
+        if (alive && result.success) {
+          setToken(result.data.token);
+        }
+      })
+      .catch(() => {
+        // Probe failed: the button stays on plain "Share".
+      });
     return () => {
       alive = false;
     };
@@ -36,19 +40,33 @@ const ShareButton: React.FC<ShareButtonProps> = ({ projectId, projectName }) => 
     setPending(true);
     setMessage(null);
 
-    const result = await createFolderShare(projectId);
-    setPending(false);
+    try {
+      const result = await createFolderShare(projectId);
+      if (!result.success) {
+        setMessage(result.error);
+        return;
+      }
 
-    if (!result.success) {
-      setMessage(result.error);
-      return;
-    }
-
-    setToken(result.data.token);
-    const url = absoluteUrl(`/share/${result.data.token}`);
-    if (await copyText(url)) {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2500);
+      setToken(result.data.token);
+      const url = absoluteUrl(`/share/${result.data.token}`);
+      if (await copyText(url)) {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2500);
+      }
+    } catch {
+      // The request may have reached the server before the response was lost:
+      // re-read the stored state instead of guessing.
+      setMessage('Could not create the share link. Check your connection and try again.');
+      try {
+        const stored = await getFolderShare(projectId);
+        if (stored.success) {
+          setToken(stored.data.token);
+        }
+      } catch {
+        // Token state stays as it was.
+      }
+    } finally {
+      setPending(false);
     }
   };
 
@@ -56,14 +74,26 @@ const ShareButton: React.FC<ShareButtonProps> = ({ projectId, projectName }) => 
     setPending(true);
     setMessage(null);
 
-    const result = await revokeFolderShare(projectId);
-    setPending(false);
-
-    if (!result.success) {
-      setMessage(result.error);
-      return;
+    try {
+      const result = await revokeFolderShare(projectId);
+      if (!result.success) {
+        setMessage(result.error);
+        return;
+      }
+      setToken(null);
+    } catch {
+      setMessage('Could not revoke the share link. Check your connection and try again.');
+      try {
+        const stored = await getFolderShare(projectId);
+        if (stored.success) {
+          setToken(stored.data.token);
+        }
+      } catch {
+        // Token state stays as it was.
+      }
+    } finally {
+      setPending(false);
     }
-    setToken(null);
   };
 
   return (

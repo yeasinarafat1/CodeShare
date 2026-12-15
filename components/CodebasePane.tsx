@@ -69,7 +69,7 @@ const CodebasePane: React.FC<PaneProps> = ({
           <button
             type="button"
             onClick={onSave}
-            disabled={!dirty || saving}
+            disabled={!dirty || saving || loading}
             className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-40"
             title="Save (Ctrl+S)"
           >
@@ -93,8 +93,13 @@ const CodebasePane: React.FC<PaneProps> = ({
         <EditorWrapper
           code={code}
           language={file.language}
-          onChange={(value) => onChange(value ?? '')}
-          readOnly={false}
+          onChange={(value) => {
+            // Ignore edits while the next file loads: its response replaces this.
+            if (!loading) {
+              onChange(value ?? '');
+            }
+          }}
+          readOnly={loading}
           // Spaces matter: "calc(100vh-18rem)" is invalid CSS and collapses Monaco.
           // Both variables come from CodebaseWorkspace: the page chrome above the
           // row, and the pane header + title bar inside it.

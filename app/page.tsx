@@ -26,9 +26,20 @@ export const dynamic = 'force-dynamic';
 
 export const metadata = { title: 'CodeShare' };
 
+type SearchValue = string | string[] | undefined;
+
 interface PageProps {
-  searchParams: Promise<{ tab?: string; file?: string; project?: string; q?: string }>;
+  searchParams: Promise<{
+    tab?: SearchValue;
+    file?: SearchValue;
+    project?: SearchValue;
+    q?: SearchValue;
+  }>;
 }
+
+/** Repeated params (?q=a&q=b) arrive as arrays; use the first value. */
+const firstValue = (value: SearchValue): string | undefined =>
+  Array.isArray(value) ? value[0] : value;
 
 // Same shapes the actions use: both values from the URL are validated before
 // any query runs.
@@ -41,9 +52,12 @@ const HomePage = async ({ searchParams }: PageProps) => {
   // anything is fetched.
   await auth.protect();
 
-  const { tab, file, project, q } = await searchParams;
+  const raw = await searchParams;
+  const tab = firstValue(raw.tab);
+  const file = firstValue(raw.file);
+  const project = firstValue(raw.project);
   const activeTab = tab === 'codebase' ? 'codebase' : 'snippets';
-  const query = (q ?? '').trim();
+  const query = (firstValue(raw.q) ?? '').trim();
 
   // A query takes over the body of whichever tab is active; the tab links drop
   // it, so one click returns to the normal view.
@@ -52,7 +66,7 @@ const HomePage = async ({ searchParams }: PageProps) => {
       <div className="max-w-7xl mx-auto px-4 py-10">
         <PageHeader tab={activeTab} initialQuery={query} />
         <HomeTabs active={activeTab} />
-        <SearchResults q={query} />
+        <SearchResults q={query} tab={activeTab} />
       </div>
     );
   }
@@ -90,8 +104,27 @@ const PageHeader = ({
   </header>
 );
 
+/** A failed read is not an empty result: say so and offer a retry. */
+const LoadError = ({ message, retryHref }: { message: string; retryHref: string }) => (
+  <div className="rounded-2xl border border-red-500/20 bg-red-500/10 px-6 py-12 text-center">
+    <p className="font-medium text-red-200">{message}</p>
+    <a
+      href={retryHref}
+      className="mt-3 inline-block rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-sm text-white transition-colors hover:bg-white/10"
+    >
+      Try again
+    </a>
+  </div>
+);
+
 /** One box, everything the user owns: snippets by title or code, folders by name. */
-const SearchResults = async ({ q }: { q: string }) => {
+const SearchResults = async ({
+  q,
+  tab,
+}: {
+  q: string;
+  tab: 'snippets' | 'codebase';
+}) => {
   if (q.length < 2) {
     return (
       <p className="text-gray-400">Type at least two characters to search.</p>
@@ -104,9 +137,18 @@ const SearchResults = async ({ q }: { q: string }) => {
     listFolders(),
   ]);
 
-  const snippets = snippetsResult.success && snippetsResult.data ? snippetsResult.data : [];
-  const folders = foldersResult.success && foldersResult.data ? foldersResult.data : [];
-  const allFolders = allFoldersResult.success && allFoldersResult.data ? allFoldersResult.data : [];
+  if (!snippetsResult.success || !foldersResult.success || !allFoldersResult.success) {
+    return (
+      <LoadError
+        message="We could not load your search results."
+        retryHref={`/?tab=${tab}&q=${encodeURIComponent(q)}`}
+      />
+    );
+  }
+
+  const snippets = snippetsResult.data;
+  const folders = foldersResult.data;
+  const allFolders = allFoldersResult.data;
 
   const folderHits = folders.map((folder) => {
     const chain = pathTo(allFolders, folder.id);
@@ -237,10 +279,25 @@ const SnippetsTab = async () => {
  */
 const CodebaseView = async ({ project, slug }: { project?: string; slug?: string }) => {
   const foldersResult = await listFolders();
-  const folders = foldersResult.success && foldersResult.data ? foldersResult.data : [];
-
   const filesResult = await listSnippetTree();
-  const files = filesResult.success && filesResult.data ? filesResult.data : [];
+
+  if (!foldersResult.success || !filesResult.success) {
+    // A failed read must not look like "That project is gone".
+    const retryHref =
+      project && UUID_PATTERN.test(project)
+        ? `/?tab=codebase&project=${project}`
+        : '/?tab=codebase';
+    return (
+      <div className="max-w-7xl mx-auto px-4 py-10">
+        <PageHeader tab="codebase" />
+        <HomeTabs active="codebase" />
+        <LoadError message="We could not load your projects just now." retryHref={retryHref} />
+      </div>
+    );
+  }
+
+  const folders = foldersResult.data;
+  const files = filesResult.data;
 
   const projects = listProjects(folders, files);
 

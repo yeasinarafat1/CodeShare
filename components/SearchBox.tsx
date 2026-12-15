@@ -6,6 +6,8 @@ import React from 'react';
 import { useRouter } from 'next/navigation';
 import { Search, X } from 'lucide-react';
 
+import { guardedNavigate } from '@/lib/navigation';
+
 interface SearchBoxProps {
   initialQuery?: string;
   /** Which tab the results should return to when the query is cleared. */
@@ -17,15 +19,33 @@ interface SearchBoxProps {
 const SearchBox: React.FC<SearchBoxProps> = ({ initialQuery = '', tab, compact }) => {
   const router = useRouter();
   const [value, setValue] = React.useState(initialQuery);
+  const [lastQuery, setLastQuery] = React.useState(initialQuery);
+
+  // URL-driven change (tab click, history navigation): adopt the URL's query
+  // unless it is just the echo of what the user already typed, so typing is not
+  // interrupted and the debounce never republishes the previous input.
+  if (initialQuery !== lastQuery) {
+    setLastQuery(initialQuery);
+    if (initialQuery.trim() !== value.trim()) {
+      setValue(initialQuery);
+    }
+  }
 
   const go = React.useCallback(
     (raw: string) => {
       const next = raw.trim();
-      if (next.length >= 2) {
-        router.replace(`/?tab=${tab}&q=${encodeURIComponent(next)}`, { scroll: false });
-      } else if (next.length === 0) {
-        router.replace(`/?tab=${tab}`, { scroll: false });
+      // Any non-empty query goes in the URL: 1 char shows the "two characters"
+      // prompt instead of leaving the previous query's results on screen.
+      const href =
+        next.length === 0
+          ? `/?tab=${tab}`
+          : `/?tab=${tab}&q=${encodeURIComponent(next)}`;
+      // A dirty Codebase buffer opens the workspace's Save/Discard/Cancel dialog
+      // instead of being dropped; when clean this returns false and we route now.
+      if (guardedNavigate(href)) {
+        return;
       }
+      router.replace(href, { scroll: false });
     },
     [router, tab]
   );

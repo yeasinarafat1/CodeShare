@@ -85,8 +85,11 @@ const CodebaseExplorer: React.FC<ExplorerProps> = ({
   const [pendingDelete, setPendingDelete] = React.useState<Target | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [notice, setNotice] = React.useState<string | null>(null);
-  // undefined = not fetched yet, null = not shared, string = live token.
-  const [menuToken, setMenuToken] = React.useState<string | null | undefined>(undefined);
+  // Share status for the menu that asked for it. The folder id is stored with
+  // the token so a late probe for folder A never shows up in folder B's menu.
+  const [menuShare, setMenuShare] = React.useState<
+    { folderId: string; token: string | null } | undefined
+  >(undefined);
   const [working, setWorking] = React.useState(false);
 
   // Ancestors of the open file, so a deep link shows its own path.
@@ -140,12 +143,16 @@ const CodebaseExplorer: React.FC<ExplorerProps> = ({
       }
       onTreeChange();
       return true;
+    } catch {
+      // A rejected action (e.g. an HTML 502 during a deploy) still ends the run.
+      setError('Something went wrong. Check your connection and try again.');
+      return false;
     } finally {
       setWorking(false);
     }
   };
 
-  const submitFolder = async (parentId: string | null, name: string) => {
+  const submitFolder = async (parentId: string | null, name: string): Promise<boolean> => {
     const ok = await run(async () => {
       const result = await createFolder({ name, parentId });
       return result.success ? null : result.error;
@@ -156,13 +163,14 @@ const CodebaseExplorer: React.FC<ExplorerProps> = ({
         setOpen(parentId, true);
       }
     }
+    return ok;
   };
 
-  const submitFile = async (parentId: string, name: string) => {
+  const submitFile = async (parentId: string, name: string): Promise<boolean> => {
     const parent = parentId === root.id ? root : findNode(root.children, parentId);
     if (parent && hasSibling(parent, name)) {
       setError('A file or folder with that name already exists here.');
-      return;
+      return false;
     }
 
     const language = languageForName(name);
@@ -190,13 +198,14 @@ const CodebaseExplorer: React.FC<ExplorerProps> = ({
         onOpen(created);
       }
     }
+    return ok;
   };
 
-  const submitRename = async (target: Renaming, name: string) => {
+  const submitRename = async (target: Renaming, name: string): Promise<boolean> => {
     const next = name.trim();
     if (!next || next === target.name) {
       setRenaming(null);
-      return;
+      return true;
     }
 
     const ok = await run(async () => {
@@ -220,13 +229,23 @@ const CodebaseExplorer: React.FC<ExplorerProps> = ({
     if (ok) {
       setRenaming(null);
     }
+    return ok;
   };
 
   const submitDelete = async (target: Target) => {
     const ok = await run(async () => {
       if (target.kind === 'folder') {
         const result = await deleteFolderWithFiles(target.node.id);
-        return result.success ? null : result.error;
+        if (!result.success) {
+          return result.error;
+        }
+        // The open file may have been inside the deleted subtree: close it here
+        // (same not-found transition as deleting a single file), otherwise Save
+        // would keep aiming at a row that no longer exists.
+        if (selectedSlug && subtreeHasSlug(target.node, selectedSlug)) {
+          onOpenFileChanged('deleted', selectedSlug);
+        }
+        return null;
       }
 
       const result = await deleteSnippet(target.file.id);
@@ -246,12 +265,17 @@ const CodebaseExplorer: React.FC<ExplorerProps> = ({
     if (target.kind !== 'folder') {
       return;
     }
-    setMenuToken(undefined);
-    void getFolderShare(target.node.id).then((result) => {
-      if (result.success) {
-        setMenuToken(result.data.token);
-      }
-    });
+    const folderId = target.node.id;
+    setMenuShare(undefined);
+    void getFolderShare(folderId)
+      .then((result) => {
+        if (result.success) {
+          setMenuShare({ folderId, token: result.data.token });
+        }
+      })
+      .catch(() => {
+        // Failed probe: the menu stays on the plain "Share" item for this folder.
+      });
   };
 
   const flash = (message: string) => {
@@ -277,27 +301,35 @@ const CodebaseExplorer: React.FC<ExplorerProps> = ({
 
   const shareFolder = async (folderId: string) => {
     setError(null);
-    const result = await createFolderShare(folderId);
-    if (!result.success) {
-      setError(result.error);
-      return;
-    }
-    setMenuToken(result.data.token);
-    const url = absoluteUrl(`/share/${result.data.token}`);
-    if (await copyText(url)) {
-      flash('Share link copied to clipboard');
+    try {
+      const result = await createFolderShare(folderId);
+      if (!result.success) {
+        setError(result.error);
+        return;
+      }
+      setMenuShare({ folderId, token: result.data.token });
+      const url = absoluteUrl(`/share/${result.data.token}`);
+      if (await copyText(url)) {
+        flash('Share link copied to clipboard');
+      }
+    } catch {
+      setError('Could not create the share link. Check your connection and try again.');
     }
   };
 
   const revokeFolder = async (folderId: string) => {
     setError(null);
-    const result = await revokeFolderShare(folderId);
-    if (!result.success) {
-      setError(result.error);
-      return;
+    try {
+      const result = await revokeFolderShare(folderId);
+      if (!result.success) {
+        setError(result.error);
+        return;
+      }
+      setMenuShare({ folderId, token: null });
+      flash('Share link revoked');
+    } catch {
+      setError('Could not revoke the share link. Check your connection and try again.');
     }
-    setMenuToken(null);
-    flash('Share link revoked');
   };
 
   const shareFile = async (slug: string) => {
@@ -351,6 +383,7 @@ const CodebaseExplorer: React.FC<ExplorerProps> = ({
               type="button"
               aria-label={`Actions for ${node.name}`}
               onClick={(event) => openMenuAtButton(event, { kind: 'folder', node })}
+              onDoubleClick={(event) => event.stopPropagation()}
               className={iconButton}
             >
               <MoreHorizontal size={15} />
@@ -424,6 +457,7 @@ const CodebaseExplorer: React.FC<ExplorerProps> = ({
                         onClick={(event) =>
                           openMenuAtButton(event, { kind: 'file', file, parentId: node.id })
                         }
+                        onDoubleClick={(event) => event.stopPropagation()}
                         className={iconButton}
                       >
                         <MoreHorizontal size={15} />
@@ -490,6 +524,11 @@ const CodebaseExplorer: React.FC<ExplorerProps> = ({
 
     return walk(root.children) ?? root.id;
   }, [selectedSlug, root]);
+
+  // Share status is only valid for the folder whose menu requested it.
+  const menuFolderId = menu?.target.kind === 'folder' ? menu.target.node.id : null;
+  const menuToken =
+    menuFolderId && menuShare?.folderId === menuFolderId ? menuShare.token : undefined;
 
   const menuItems: MenuItem[] = React.useMemo(() => {
     const target = menu?.target;
@@ -573,7 +612,11 @@ const CodebaseExplorer: React.FC<ExplorerProps> = ({
         <button
           type="button"
           disabled={working || busy}
-          onClick={() => setCreating({ kind: 'file', parentId: targetFolderId })}
+          onClick={() => {
+            setCreating({ kind: 'file', parentId: targetFolderId });
+            // The target may be collapsed by hand; its input renders when open.
+            setOpen(targetFolderId, true);
+          }}
           className="flex items-center gap-1 rounded px-1.5 py-1 text-xs text-gray-300 hover:bg-white/10 hover:text-white disabled:opacity-40"
           title={
             selectedSlug
@@ -646,6 +689,7 @@ const CodebaseExplorer: React.FC<ExplorerProps> = ({
                   onClick={(event) =>
                     openMenuAtButton(event, { kind: 'file', file, parentId: root.id })
                   }
+                  onDoubleClick={(event) => event.stopPropagation()}
                   className={iconButton}
                 >
                   <MoreHorizontal size={15} />
@@ -717,7 +761,8 @@ const NameInput: React.FC<{
   initial?: string;
   indent: number;
   disabled?: boolean;
-  onSubmit: (value: string) => void;
+  /** Resolves true when accepted; false re-arms the input for another try. */
+  onSubmit: (value: string) => Promise<boolean>;
   onCancel: () => void;
 }> = ({ placeholder, initial = '', indent, disabled, onSubmit, onCancel }) => {
   const settled = React.useRef(false);
@@ -730,7 +775,17 @@ const NameInput: React.FC<{
     const value = raw.trim();
     if (value && value !== initial) {
       settled.current = true;
-      onSubmit(value);
+      void onSubmit(value)
+        .then((ok) => {
+          // Rejected name (e.g. already exists): re-arm so a corrected value can
+          // be submitted again. While pending, duplicate Enter/blur is ignored.
+          if (!ok) {
+            settled.current = false;
+          }
+        })
+        .catch(() => {
+          settled.current = false;
+        });
       return;
     }
 
@@ -814,6 +869,13 @@ const DeleteDialog: React.FC<{
     </div>
   );
 };
+
+function subtreeHasSlug(node: CodebaseNode, slug: string): boolean {
+  return (
+    node.files.some((file) => file.slug === slug) ||
+    node.children.some((child) => subtreeHasSlug(child, slug))
+  );
+}
 
 function findNode(nodes: readonly CodebaseNode[], id: string): CodebaseNode | null {
   for (const node of nodes) {

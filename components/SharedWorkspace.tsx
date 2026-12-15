@@ -48,8 +48,13 @@ const SharedWorkspace: React.FC<SharedWorkspaceProps> = ({ token, root, initialF
   const [loadingSlug, setLoadingSlug] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = React.useState(false);
+  // Bumped by every selection, including the already-open shortcut, so only the
+  // latest read may touch viewer state (file, URL, loading, error).
+  const selectionRef = React.useRef(0);
 
   const open = async (slug: string) => {
+    const selection = ++selectionRef.current;
+
     if (slug === file?.slug) {
       setDrawerOpen(false);
       return;
@@ -59,18 +64,28 @@ const SharedWorkspace: React.FC<SharedWorkspaceProps> = ({ token, root, initialF
     setError(null);
     setDrawerOpen(false);
 
-    const result = await readSharedFile(token, slug);
-    setLoadingSlug(null);
+    try {
+      const result = await readSharedFile(token, slug);
+      if (selection !== selectionRef.current) {
+        return;
+      }
+      setLoadingSlug(null);
 
-    if (!result.success) {
-      // A dead link (revoked since the page loaded) or a file that left the
-      // folder: keep the page usable and say so.
-      setError('That file is not available through this link any more.');
-      return;
+      if (!result.success) {
+        // A dead link (revoked since the page loaded) or a file that left the
+        // folder: keep the page usable and say so.
+        setError('That file is not available through this link any more.');
+        return;
+      }
+
+      setFile({ slug, ...result.data });
+      window.history.replaceState(null, '', `/share/${token}?file=${slug}`);
+    } catch {
+      if (selection === selectionRef.current) {
+        setLoadingSlug(null);
+        setError('Could not load that file. Check your connection and try again.');
+      }
     }
-
-    setFile({ slug, ...result.data });
-    window.history.replaceState(null, '', `/share/${token}?file=${slug}`);
   };
 
   const trail = file ? folderTrail(root, file.slug) : [];
