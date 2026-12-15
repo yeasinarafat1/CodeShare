@@ -248,7 +248,9 @@ const CodebaseWorkspace: React.FC<WorkspaceProps> = ({ project, root, folders, i
         </span>
       </div>
 
-      <div className="flex h-[calc(100vh-18rem)] min-h-[28rem]">
+      {/* calc() needs spaces around the minus: Tailwind's h-[calc(100vh-18rem)] emits
+          invalid CSS and the row loses its height. Inline style keeps it readable. */}
+      <div className="flex min-h-[28rem]" style={{ height: 'calc(100vh - 18rem)' }}>
       {drawerOpen ? (
         <div
           className="fixed inset-0 z-30 bg-black/60 md:hidden"
