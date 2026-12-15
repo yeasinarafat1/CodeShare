@@ -1,4 +1,5 @@
 import { type Metadata } from 'next'
+import { Suspense } from 'react'
 import { ClerkProvider } from '@clerk/nextjs'
 import { Geist, Geist_Mono } from 'next/font/google'
 import './globals.css'
@@ -24,8 +25,11 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode
 }>) {
+  // `telemetry={false}` stops the development-instance telemetry notice and the
+  // event sending behind it; Clerk's docs list it alongside
+  // NEXT_PUBLIC_CLERK_TELEMETRY_DISABLED=1 as the opt-out.
   return (
-    <ClerkProvider>
+    <ClerkProvider telemetry={false}>
       {/*
         `suppressHydrationWarning` on <html>/<body> is deliberate: browser extensions
         (ColorZilla, CRX emulators, Grammarly, ...) add attributes such as
@@ -38,7 +42,14 @@ export default function RootLayout({
           className={`${geistSans.variable} ${geistMono.variable} antialiased`}
           suppressHydrationWarning
         >
-          <Navbar/>
+          {/*
+            Navbar reads `?tab=` to highlight the Browse pill, and
+            useSearchParams() needs a Suspense boundary or the static
+            /_not-found page fails to prerender.
+          */}
+          <Suspense fallback={<div className="h-16 border-b border-white/10" />}>
+            <Navbar/>
+          </Suspense>
           {children}
         </body>
       </html>

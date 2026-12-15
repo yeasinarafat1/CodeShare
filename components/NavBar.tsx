@@ -2,17 +2,17 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { Code2, List, Plus } from 'lucide-react';
 import { UserButton } from '@clerk/nextjs';
 
 const Navbar: React.FC = () => {
   const pathname = usePathname();
+  const searchParams = useSearchParams();
 
   const isNewActive = pathname === '/new';
-  const isBrowseActive =
-    pathname === '/snippets' ||
-    (pathname.startsWith('/snippets/') && !pathname.startsWith('/snippets/edit'));
+  // Browsing the tree is the Codebase tab of Home now.
+  const isBrowseActive = pathname === '/' && searchParams.get('tab') === 'codebase';
 
   return (
     <nav className="border-b border-white/10 bg-gray-900/60 backdrop-blur-md sticky top-0 z-50 shadow-sm">
@@ -41,7 +41,7 @@ const Navbar: React.FC = () => {
             </Link>
             
             <Link
-              href="/snippets"
+              href="/?tab=codebase"
               className={`flex items-center space-x-1.5 px-4 py-2 rounded-lg text-sm font-medium transition-all duration-200 ${
                 isBrowseActive
                   ? 'bg-purple-500/10 text-purple-400 border border-purple-500/20 shadow-[0_0_15px_rgba(168,85,247,0.15)]'

@@ -1,12 +1,14 @@
 "use server";
 
 import { auth } from "@clerk/nextjs/server";
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, ilike, isNull, ne, or, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 
 import { db } from "@/db/drizzle";
 import { SavedSnippets, folders, snippets, type Snippet } from "@/db/schema";
 import type { PublicSnippet } from "@/app/types";
+import type { CodebaseFile } from "@/lib/codebase";
+import type { FolderNode } from "@/lib/folders";
 import {
   SUPPORTED_LANGUAGES,
   isSupportedLanguage,
@@ -131,6 +133,55 @@ function isUuid(value: unknown): value is string {
   return typeof value === "string" && UUID_PATTERN.test(value);
 }
 
+/**
+ * Names are unique per folder, ignoring case — and a file may not shadow a
+ * sibling folder either, the way a VS Code directory refuses both at once.
+ * `ignoreSnippetId` is the row being renamed, which must not clash with itself.
+ */
+async function nameTaken(
+  userId: string,
+  folderId: string | null,
+  name: string,
+  ignoreSnippetId?: string
+): Promise<boolean> {
+  const key = name.trim().toLowerCase();
+  const inFolder = folderId === null ? isNull(snippets.folder_id) : eq(snippets.folder_id, folderId);
+
+  const [clash] = await db
+    .select({ id: snippets.id })
+    .from(snippets)
+    .where(
+      and(
+        eq(snippets.user_id, userId),
+        inFolder,
+        sql`lower(btrim(${snippets.title})) = ${key}`,
+        ignoreSnippetId ? ne(snippets.id, ignoreSnippetId) : undefined
+      )
+    )
+    .limit(1);
+
+  if (clash) {
+    return true;
+  }
+
+  const folderIn = folderId === null ? isNull(folders.parent_id) : eq(folders.parent_id, folderId);
+  const [folderClash] = await db
+    .select({ id: folders.id })
+    .from(folders)
+    .where(
+      and(
+        eq(folders.user_id, userId),
+        folderIn,
+        sql`lower(btrim(${folders.name})) = ${key}`
+      )
+    )
+    .limit(1);
+
+  return Boolean(folderClash);
+}
+
+const NAME_TAKEN = "A file or folder with that name already exists here.";
+
 /** A folder id from the client is only usable if the caller owns it. */
 async function folderBelongsToUser(
   folderId: string,
@@ -178,6 +229,10 @@ export async function createSnippet(formData: unknown): Promise<ActionResult<Sni
       }
     }
 
+    if (await nameTaken(userId, folderId, title)) {
+      return { success: false, error: NAME_TAKEN };
+    }
+
     const details = await getUserDetails();
     if (!details.success) {
       return { success: false, error: details.error };
@@ -199,11 +254,9 @@ export async function createSnippet(formData: unknown): Promise<ActionResult<Sni
       })
       .returning();
 
+    // "/" is the only page that lists a tree now; the old /snippets and
+    // /folders/<id> routes redirect, so there is nothing else to refresh.
     revalidatePath("/");
-    revalidatePath("/snippets");
-    if (folderId) {
-      revalidatePath(`/folders/${folderId}`);
-    }
 
     return { success: true, data: newSnippet };
   } catch (error) {
@@ -258,6 +311,35 @@ export async function isSnippetOwnedByViewer(slug: string): Promise<boolean> {
     .limit(1);
 
   return Boolean(owned);
+}
+
+/**
+ * The Codebase tab's tree: names and metadata only. `code` is deliberately
+ * absent — opening a file is a separate, owner-scoped read.
+ */
+export async function listSnippetTree(): Promise<ActionResult<CodebaseFile[]>> {
+  const userId = await currentUserId();
+  if (!userId) {
+    return { success: false, error: "Not authenticated" };
+  }
+
+  try {
+    const rows = await db
+      .select({
+        id: snippets.id,
+        slug: snippets.slug,
+        title: snippets.title,
+        folder_id: snippets.folder_id,
+        language: snippets.language,
+      })
+      .from(snippets)
+      .where(eq(snippets.user_id, userId));
+
+    return { success: true, data: rows };
+  } catch (error) {
+    console.error("Error listing snippet tree:", error);
+    return { success: false, error: "Failed to load your files" };
+  }
 }
 
 /**
@@ -349,7 +431,6 @@ export async function deleteSnippet(id: string): Promise<ActionResult<null>> {
     }
 
     revalidatePath("/");
-    revalidatePath("/snippets");
     revalidatePath("/saved");
     revalidatePath(`/snippets/${deleted.slug}`);
 
@@ -402,6 +483,37 @@ export async function updateSnippet(
       return { success: false, error: "Nothing to update" };
     }
 
+    // A rename, or a move into another folder, can collide with a sibling; both
+    // are checked against the destination folder, ignoring this row.
+    if (patch.title !== undefined || patch.folder_id !== undefined) {
+      const [current] = await db
+        .select({ title: snippets.title, folder_id: snippets.folder_id })
+        .from(snippets)
+        .where(and(eq(snippets.id, id), eq(snippets.user_id, userId)))
+        .limit(1);
+
+      if (!current) {
+        return { success: false, error: "Snippet not found" };
+      }
+
+      const nextTitle = patch.title ?? current.title;
+      const nextFolder =
+        patch.folder_id !== undefined ? patch.folder_id : current.folder_id;
+
+      // Only a real rename or move can collide. Editing code on a row that
+      // already shares its name with a legacy duplicate must still save.
+      const titleChanged =
+        nextTitle.trim().toLowerCase() !== current.title.trim().toLowerCase();
+      const folderChanged = nextFolder !== current.folder_id;
+
+      if (
+        (titleChanged || folderChanged) &&
+        (await nameTaken(userId, nextFolder, nextTitle, id))
+      ) {
+        return { success: false, error: NAME_TAKEN };
+      }
+    }
+
     const [updatedSnippet] = await db
       .update(snippets)
       .set(patch)
@@ -413,11 +525,8 @@ export async function updateSnippet(
     }
 
     revalidatePath("/");
-    revalidatePath("/snippets");
+    revalidatePath("/saved");
     revalidatePath(`/snippets/${updatedSnippet.slug}`);
-    if (updatedSnippet.folder_id) {
-      revalidatePath(`/folders/${updatedSnippet.folder_id}`);
-    }
 
     return { success: true, data: updatedSnippet };
   } catch (error) {
@@ -556,5 +665,79 @@ export async function getSavedSnippetsWithDetails(): Promise<ActionResult<Snippe
   } catch (error) {
     console.error("Error fetching saved snippets:", error);
     return { success: false, error: "Failed to fetch saved snippets" };
+  }
+}
+
+/**
+ * LIKE pattern for a literal substring: backslash, `%` and `_` are escaped
+ * first (the replacement string is a real backslash followed by `$&`, i.e. the
+ * matched character; "\$&" alone would be a no-op).
+ */
+function likePattern(term: string): string {
+  return `%${term.replace(/[\\%_]/g, "\\$&")}%`;
+}
+
+/**
+ * Universal search, part one: the user's snippets whose title or code contains
+ * `q`. Wildcards in the query are escaped so "%" and "_" match literally.
+ */
+export async function searchSnippets(q: string): Promise<ActionResult<Snippet[]>> {
+  const userId = await currentUserId();
+  if (!userId) {
+    return { success: false, error: "Not authenticated" };
+  }
+
+  const term = typeof q === "string" ? q.trim() : "";
+  if (term.length < 2) {
+    return { success: true, data: [] };
+  }
+
+  const pattern = likePattern(term);
+
+  try {
+    const rows = await db
+      .select()
+      .from(snippets)
+      .where(
+        and(
+          eq(snippets.user_id, userId),
+          or(ilike(snippets.title, pattern), ilike(snippets.code, pattern))
+        )
+      )
+      .orderBy(desc(snippets.createdAt))
+      .limit(50);
+
+    return { success: true, data: rows };
+  } catch (error) {
+    console.error("Error searching snippets:", error);
+    return { success: false, error: "Search failed" };
+  }
+}
+
+/** Universal search, part two: folders (projects included) whose name matches. */
+export async function searchFolders(q: string): Promise<ActionResult<FolderNode[]>> {
+  const userId = await currentUserId();
+  if (!userId) {
+    return { success: false, error: "Not authenticated" };
+  }
+
+  const term = typeof q === "string" ? q.trim() : "";
+  if (term.length < 2) {
+    return { success: true, data: [] };
+  }
+
+  const pattern = likePattern(term);
+
+  try {
+    const rows = await db
+      .select({ id: folders.id, name: folders.name, parent_id: folders.parent_id })
+      .from(folders)
+      .where(and(eq(folders.user_id, userId), ilike(folders.name, pattern)))
+      .limit(50);
+
+    return { success: true, data: rows };
+  } catch (error) {
+    console.error("Error searching folders:", error);
+    return { success: false, error: "Search failed" };
   }
 }

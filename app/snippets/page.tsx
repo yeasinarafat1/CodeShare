@@ -1,35 +1,13 @@
-// app/snippets/page.tsx (Server Component) — "My Library", root of the tree.
-import React from 'react';
+// The library root lives in the Codebase tab now. This route stays only so old
+// links and bookmarks keep working; it renders nothing.
+import { auth } from '@clerk/nextjs/server';
+import { permanentRedirect } from 'next/navigation';
 
-import LibraryList from '@/components/LibraryList';
-import { listFolders } from '@/lib/actions/folders';
-import { getAllSnippets } from '@/lib/actions/snipets';
-
-// Session-scoped page: never prerender it against a missing session.
 export const dynamic = 'force-dynamic';
 
-export const metadata = { title: 'My Library · CodeShare' };
-
 const SnippetsPage = async () => {
-  const foldersResult = await listFolders();
-  const allFolders = foldersResult.success ? foldersResult.data : [];
-
-  // Unfiled snippets only: filed ones live in their folder's page.
-  const snippetsResult = await getAllSnippets(null);
-  const snippets = snippetsResult.success ? snippetsResult.data : [];
-
-  const rootFolders = allFolders.filter((folder) => folder.parent_id === null);
-
-  return (
-    <LibraryList
-      breadcrumb={[]}
-      folders={rootFolders}
-      snippets={snippets}
-      allFolders={allFolders}
-      currentFolderId={null}
-      emptyLabel="Your library is empty"
-    />
-  );
+  await auth.protect();
+  permanentRedirect('/?tab=codebase');
 };
 
 export default SnippetsPage;

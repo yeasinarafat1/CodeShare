@@ -21,6 +21,25 @@ export const SUPPORTED_LANGUAGES = [
   "json",
   "markdown",
   "yaml",
+  // Not a language in the editor sense: files whose extension tells us nothing
+  // (or none at all) are stored as plaintext rather than guessed at.
+  "plaintext",
+  // Added in Task 8 — every one has a grammar Monaco ships, so highlighting
+  // needs no new dependency. Append only: Postgres enums cannot drop values.
+  "lua",
+  "dart",
+  "scala",
+  "r",
+  "perl",
+  "clojure",
+  "elixir",
+  "fsharp",
+  "xml",
+  "scss",
+  "less",
+  "powershell",
+  "dockerfile",
+  "graphql",
 ] as const;
 
 export type SupportedLanguage = (typeof SUPPORTED_LANGUAGES)[number];

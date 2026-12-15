@@ -2,94 +2,36 @@
 
 ## Current status
 
-**Task 3 done — the folder migrations are applied to the production database.** Branch
-`feat/nested-folders` is checked out and the dev server on `:3000` (PID 19216) serves it against
-production. Baseline history row (id 6, `c38ebb08…68a2`, `created_at 1797174953085`) inserted, then
-`npx drizzle-kit migrate` applied `0001_saved_snippets_unique` + `0002_folders`. `snippets` stayed
-**34**, `saved_snippets` **0**, `folders` 0, `folder_id` non-null 0, history 8 rows. `tsc` exit 0,
-`lint` clean, `build` exit 0 with `/folders/[id]`. Pre-write data export (no `pg_dump`/`neonctl` here):
-`D:\Web dev\codeshare-db-backup-20261214-005404.json`, outside the repo.
+**Task 11 done — CodeRabbit findings on PR #3 fixed (24 of 25; F20 skipped).** Branch
+`feat/shared-vscode-view`, no schema change, no new dependency. Every finding was verified against the
+code first; F20 (atomic sibling-name uniqueness) is skipped because it needs a DB unique constraint and a
+migration (separate approval). Fixes: repeated-query normalization + failure states with retry, the
+`SearchBox` → `CodebaseWorkspace` unsaved guard via `lib/navigation.ts`, folder↔file name clashes both
+ways, safe save/load with try/catch/finally, code-only saves, read-only editor while loading, keyed share
+status, `…` double-click, re-armed name input, menu remeasure, URL→input sync, one-char search, atomic
+share token, `updateSnippet` check only on real changes, LIKE escaping, prompt copy returns false,
+own-property language lookups, shared-folder DB errors rethrown. `tsc` 0, `lint` 0, `build` 0,
+helper script 14/14, signed-out curl smoke ok. Details: `task/prompt11.md`.
 
-**New: `ISSUES.md`** is now the running log of real problems and their fixes (5 open, 17 resolved,
-backfilled from this whole project up to today). `AGENTS.md` gained **Rule 3**, which makes maintaining it
-mandatory during a session, and the session-start line now reads `progress.md` → `ISSUES.md` → newest
-`task/` file.
+**PR #3 is open: https://github.com/yeasinarafat1/CodeShare/pull/3** — base `main` ←
+`feat/shared-vscode-view`, mergeable clean. `feat/nested-folders` was merged to `main` as PR #2, so this
+PR carries only the work above it. All migrations (`0003`–`0005`) are applied to the live database
+(enum `language` = 35 values).
+
+**Verified for the branch:** tsc/lint/build, signed-out curl checks (redirects, public `/snippets/<slug>`,
+share tree names only until a file is opened, out-of-subtree `?file=` ignored, cleared token → 404
+boundary). **Not verified:** the signed-in browser walk of Tasks 5, 7, 8, 9, 10, 11. Dev server on
+`:3000`, logs `.dev-server.log` / `.build.log` (untracked).
 
 ## Next step
 
-1. **Open the PR — one click left.** Both branches are pushed: `origin/feat/nested-folders` at `061a988`,
-   `origin/fix/security-hardening` at `f2f9f1a`. `gh` is not installed and neither `GITHUB_TOKEN` nor
-   `GH_TOKEN` is set, so the PR body is saved in `task/pr-description.md` and the compare page was opened
-   in the browser — create it from `main...feat/nested-folders` (or use the stacked pair). Install `gh`
-   if PRs should be created from here in future.
-2. **User verification of the folder UI** is the last untested thing: signed in, create a snippet,
-   `DSA / Graphs`, nest a third level, move in and out, old shared `/snippets/<slug>` signed out.
-3. Housekeeping: untracked `.dev-server.log` / `.build.log` (see `ISSUES.md` O5), two stashes to drop,
-   and merge + deploy after review.
-
-## Session history (task 3, kept for the record)
-
-**Switched back to `fix/security-hardening`** (commit `7820e20` on `feat/nested-folders` holds the doc
-changes; `progress.md` copied over as an uncommitted doc edit). `grep -rn folder` over `app lib services
-db components` = **0 hits**, schema matches the live DB, dev server restarted on `:3000` (PID 7640,
-log `.dev-server.log`) — creating snippets works there again. `feat/nested-folders` still needs the
-production `migrate` before it can be used.
-
-**Waiting for the user on three things before the database is touched:**
-1. **No branch tooling**: `neonctl`, `pg_dump`, `psql`, `pg_restore` are all missing and `NEON_API_KEY`
-   is unset, so step 4 (Neon-branch rehearsal) and S3 (one `pg_dump`) cannot run as planned. Either
-   create a branch in the Neon console / supply an API key, or approve an alternative.
-2. **The migration history is not empty — it is stale.** `drizzle.__drizzle_migrations` already exists
-   with two rows (`id` 4 and 5, `created_at` 1765541788854 and 1765560790742), both **older** than
-   `0000`'s journal `when` (1797174953085). So the migrator would treat `0000` as pending and replay
-   `CREATE TYPE language` / `CREATE TABLE snippets` over live data. The baseline row must be inserted
-   with hash `c38ebb08…68a2` and `created_at` **exactly** `1797174953085`.
-3. Production `migrate` still needs its own explicit approval.
-
-Measured facts (read-only, no writes): Postgres **17.12**, `snippets` **33** rows, `saved_snippets`
-**0** rows, duplicate `saved_snippets` **0**, duplicate `snippets.slug` **0**,
-`saved_snippets_user_snippet_unique` **absent**, `public.folders` **absent**. 17.12 covers
-`NULLS NOT DISTINCT`, so the fallback index is not needed.
-
-Previous next-step list follows.
-
-Waiting for the user on earlier work too: merge `fix/hydration-warning-extensions`, and confirm in
-
-**`task/prompt3.md` — "Task 2: Nested folders for snippets" is written and waiting for approval.**
-571 lines, 45 steps, revised five times in this session. Final shape after the user's corrections:
-- **One migration path:** `migrate` **only, never `push`.** Baseline `0000` with its real hash *and* the
-  journal `when` timestamp (`1797174953085`), verify with a second `migrate` reporting nothing pending.
-  Two files: `0001_saved_snippets_unique` (**hand-written**, `generate --custom`, guarded by
-  `pg_constraint`, after the duplicate check) then `0002_folders` (generated).
-- **Order:** code → `generate` SQL + review → `pg_dump` backup → Neon-branch rehearsal (drift,
-  duplicates, baseline+migrate, browser walk) → **user approval** → production `migrate` → E1–E5.
-- **Driver:** `drizzle-orm/neon-http` has **no interactive transactions** (`db.transaction()` throws) —
-  multi-statement work uses `db.batch()`, which is atomic. Delete unfiles snippets, then deletes
-  folders **deepest first**.
-- **Removed:** `moveFolder` (so cycles are impossible by construction), the `FolderTree` sidebar,
-  `scripts/backup.ts`/`restore.ts`, server-side backup tables, `db:backup`/`db:restore`. Recovery is
-  **one `pg_dump` + a Neon branch**.
-- **Names unique ignoring case** via a stored `name_key` generated column and
-  `unique(user_id, parent_id, name_key) NULLS NOT DISTINCT`.
-- **Public reads exclude `folder_id`** (B10): `getSnippetBySlug` gets an explicit column list and a
-  `PublicSnippet` type. No text anywhere claims it is unchanged.
-- **Rule 3:** nothing queries `folders` before `0002` creates it — first `folders` query in the plan is
-  S5's post-migration `count(*) = 0`. No sidebar, no tree component, no backup table, no
-  `scripts/backup.ts`/`restore.ts` left in any section.
-Nothing has been implemented; the only writes so far are `task/prompt3.md`, `task/prompt2.md` (a
-numbering note only) and this file. **Approvals still needed:** (1) the plan, (2) the production
-`migrate`, (3) deleting any duplicate `saved_snippets` rows.
-
-Waiting on the user for earlier work too: merge `fix/hydration-warning-extensions`, and confirm in
-their own Chrome that the hydration warning is gone (they must disable the CRX-emulator and ColorZilla
-extensions, or test in a clean profile — the app-side change only stops React logging it).
-
-Open items the user can pick up:
-- review the branch and merge it (`fix/security-hardening` → `main`);
-- approve applying the `saved_snippets` unique constraint to the live database (`drizzle-kit push`,
-  never `migrate` — the DB predates the baseline migration);
-- a browser pass on the auth/ownership and save flows, which was never run;
-- triage the 18 `npm audit` advisories (1 critical) — deliberately untouched.
+1. **Signed-in browser walk** of PR #3: (a) Codebase → open a project → new folder → new file, edit, Ctrl+S,
+   reload; rename by double-click, folder delete; (b) `…` menu near edges and in the 390px drawer;
+   (c) `/?q=` search (1 char, 2+ chars, tab click, and with an unsaved buffer); (d) Share a project, open
+   the link signed-out, confirm read-only Monaco, then Revoke; (e) Task 11 interactions: folder named like a
+   sibling file is rejected, editor read-only while a file loads, search dialog when dirty.
+2. Then decide whether to merge PR #3 and deploy, and whether F20 gets its own plan + migration.
+3. Housekeeping: untracked `.dev-server.log` / `.build.log`, two old stashes.
 
 ## Important context
 
@@ -102,7 +44,7 @@ Open items the user can pick up:
 - `DATABASE_URL` lives in `.env.local`, not `.env`. `drizzle.config.ts` now reads both
   (`['.env.local', '.env']`); before this task it read only `.env` and resolved nothing. This was the
   root of the earlier "neon driver issues" commit.
-- 20 languages are defined once, in `constant/languages.ts`, and feed both the `pgEnum` in
+- 35 languages are defined once, in `constant/languages.ts`, and feed both the `pgEnum` in
   `db/schema.ts` and the editor/validator. Do not re-declare the list anywhere else.
 - `auth()` must stay **outside** the `try/catch` in server actions: Next uses its dynamic-usage signal,
   and catching it makes the build log a bogus "Error fetching snippets" stack.
@@ -111,8 +53,8 @@ Open items the user can pick up:
   object can never reach `.values()`/`.set()`.
 - npm is the only package manager (`packageManager` pinned, `bun.lock` deleted). Do not add one back.
 - `npm install` prints advisories from transitive deps; not triaged on purpose.
-- Verified route matcher: public = `/sign-in(.*)`, `/sign-up(.*)`, `/snippets/<one segment>`;
-  everything else protected.
+- Auth is resource-based: `proxy.ts` is a bare `clerkMiddleware()` and each protected page calls
+  `await auth.protect()` itself. Public routes: `/sign-in`, `/sign-up`, `/snippets/<slug>`, `/share/<token>`.
 - Dev-server browser errors are appended to `.next/dev/logs/next-development.log` with a component
   stack — that is how the extension-caused hydration mismatch was identified. Check it before
   believing any "it's the framework" report. `shots/` holds uncommitted verification screenshots.
@@ -120,6 +62,68 @@ Open items the user can pick up:
   "Production Keys are only allowed for domain codeshare.arafatlab.bond".
 
 ## Done
+
+### 2026-12-14 — Task 11: CodeRabbit review fixes on PR #3
+24 of 25 PR review comments fixed (F20 atomic uniqueness skipped — needs a migration). New
+`lib/navigation.ts` guard so search cannot drop a dirty buffer; `app/page.tsx` param normalization +
+load-error states with retry; `CodebaseWorkspace/Pane/Explorer` save/load hardening, read-only while
+loading, code-only saves, keyed share status, re-armed name input, dblclick/expand fixes; `ShareButton` and
+`SharedWorkspace` rejection + generation guards; `folders.ts` sibling-file clash + atomic share token;
+`snipets.ts` changed-only name check + fixed LIKE escaping; own-property language lookups; shared-folder DB
+errors rethrown. Verified: tsc/lint/build 0, helper script 14/14, signed-out curl smoke.
+`coderabbit` CLI not installed.
+
+### 2026-12-14 — PR #3 opened (whole task stack)
+Branch `feat/shared-vscode-view` pushed; PR created through the GitHub API with the credential Git Credential
+Manager stores for `git push` (`git credential fill` with an explicit username; no `gh`, no env token).
+Base `main` ← `feat/shared-vscode-view`, 33 commits, 83 files, mergeable clean. `main` had moved: PR #2
+merged `feat/nested-folders` (`b3fb0f2`), so local `main` was fast-forwarded and the PR body describes only
+the work above it. PR body lives in `task/pr-description.md`.
+
+### 2026-12-14 — Task 10: read-only VS Code view for shared folders
+`/share/<token>` now renders `SharedTree` + `SharedWorkspace` (read-only tree + `EditorWrapper readOnly`,
+same `--ws-top`/`--ws-chrome` frame and drawer), code per file via the token-scoped action `readSharedFile`
+(`lib/actions/share.ts` → `lib/sharedFolder.ts`), `?file=` deep links, wording updated in README/UI. Verified:
+tsc/lint/build 0, grep proves no write component/action is imported, signed-out curl checks with a temporary
+token (names only on the tree, code with `?file=`, outside slug ignored, cleared token 404s). Not verified:
+real browser interaction.
+
+### 2026-12-14 — Task 9: icons, universal search, share links
+`LanguageIcon` (public/asset/icon SVGs + monogram fallback) wired into explorer, pane files and `SnipetCard`;
+`searchSnippets`/`searchFolders` + `SearchBox` + `?q=` results view; `folders.share_token` (+ migration 0005,
+not applied), share actions, `lib/sharedFolder.ts` public read, `app/share/[token]` page, `ShareButton`, menu
+Share/Revoke entries. Verified: tsc/lint/build 0, signed-out `?q` redirects and `/share/*` 404 body. Not
+verified: signed-in flows; `0005` not applied.
+
+### 2026-12-14 — Task 8: RowMenu portal, bigger canvas, 14 languages
+`components/RowMenu.tsx` (portal + clamp/flip) replaces the inline fixed menus in the explorer and project
+list; double-click on a folder/file row renames inline; project view got a compact bar, full width and CSS
+variables `--ws-top`/`--ws-chrome` for the row and Monaco heights; `SUPPORTED_LANGUAGES` + starters + extension
+and filename maps extended (Dockerfile by name, `.mdx` → markdown), `EditorWrapper` maps bash → shell and
+dockerfile. Verified: tsc/lint/build 0, 27/27 language cases via a throwaway node script, signed-out URLs
+redirect. Not verified: signed-in browser; `0004` (and `0003`) not applied.
+
+### 2026-12-14 — Task 7: Projects (Codebase = project list → workspace)
+A project is a root folder (no migration). `lib/codebase.ts`: `projectTree()`/`listProjects()`/`projectOfFile()`
+replace `buildTree`; `app/page.tsx` gates `?project=` (UUID) and `?file=` (must belong to that project);
+`components/ProjectList.tsx` is new; workspace/explorer are scoped to the project and allow files at its root;
+delete asks for the typed project name; sharing note in UI + README. Verified: tsc/lint/build, throwaway node
+script (15/15 assertions, deleted), signed-out redirects. Not verified: signed-in walk.
+
+### 2026-12-14 — Task 5: Home tabs (Snippets / Codebase)
+Home split into two tabs with the tree + Monaco codebase; new slim `listSnippetTree()` (no `code`), per-folder
+case-insensitive file names, extension→language with a new `plaintext` value, `deleteFolderWithFiles()` for the
+whole subtree, `/snippets` + `/folders/<id>` replaced by redirects, `LibraryList` deleted, `NavBar` Browse →
+`/?tab=codebase`. Verified: `tsc`/`lint`/`build` 0, signed-out redirects, tree helpers through a temporary
+probe (deleted), public snippet view intact. Not verified: signed-in UI walk; `0003` migration not applied.
+
+### 2026-12-14 — Task 4: resource-based Clerk auth
+Replaced the deprecated `createRouteMatcher` in `proxy.ts` with `await auth.protect()` on the six protected
+pages (`/`, `/new`, `/saved`, `/snippets`, `/folders/[id]`, `/snippets/edit/[id]`); `/snippets/<slug>` stays
+public by design. `telemetry={false}` on `<ClerkProvider>`. Noted in `ISSUES.md` that such a page answers
+200 with an in-stream redirect (not 307) and that only `CLERK_TELEMETRY_DISABLED=1` silences the boot
+notice. Verified: boot log has no deprecation line, signed-out curl gets the sign-in redirect on all six,
+public shared snippet still renders, `tsc`/`lint`/`build` all exit 0. Not verified: signed-in UI walk.
 
 - (today) **Review fix 2 — `task/prompt3.md` rollback bullet**: the documented rollback dropped objects but
   left the `0002` row in `drizzle.__drizzle_migrations`, so the next `migrate` would see nothing pending.

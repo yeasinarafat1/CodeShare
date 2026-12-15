@@ -1,7 +1,7 @@
 "use server";
 
 import { auth } from "@clerk/nextjs/server";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 
 import { db } from "@/db/drizzle";
@@ -36,6 +36,31 @@ const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const NOT_EMPTY = "This folder is not empty — move or delete what is inside it first.";
+
+/** A folder may not take a name a sibling snippet already uses (case-insensitive). */
+async function snippetNameClash(
+  userId: string,
+  parentId: string | null,
+  name: string
+): Promise<boolean> {
+  const key = name.trim().toLowerCase();
+  const inFolder =
+    parentId === null ? isNull(snippets.folder_id) : eq(snippets.folder_id, parentId);
+
+  const [clash] = await db
+    .select({ id: snippets.id })
+    .from(snippets)
+    .where(
+      and(
+        eq(snippets.user_id, userId),
+        inFolder,
+        sql`lower(btrim(${snippets.title})) = ${key}`
+      )
+    )
+    .limit(1);
+
+  return Boolean(clash);
+}
 
 function isUuid(value: unknown): value is string {
   return typeof value === "string" && UUID_PATTERN.test(value);
@@ -107,13 +132,11 @@ async function loadFolders(userId: string): Promise<FolderNode[]> {
     .where(eq(folders.user_id, userId));
 }
 
-function revalidateFolderViews(folderIds: string[]) {
+// `/` renders both tabs, so it covers the tree; `/new` reads the folder list.
+// The old /snippets and /folders/<id> pages are redirects now — nothing to do.
+function revalidateFolderViews() {
   revalidatePath("/");
-  revalidatePath("/snippets");
   revalidatePath("/new");
-  for (const id of folderIds) {
-    revalidatePath(`/folders/${id}`);
-  }
 }
 
 export async function listFolders(): Promise<ActionResult<FolderWithCounts[]>> {
@@ -305,6 +328,15 @@ export async function createFolder(input: unknown): Promise<ActionResult<FolderN
       };
     }
 
+    // The inverse of the snippet-side check: a folder may not take a name a
+    // sibling file already uses, so the namespace stays unique both ways.
+    if (await snippetNameClash(userId, parentId, parsedName.name)) {
+      return {
+        success: false,
+        error: `A file named "${parsedName.name}" already exists here.`,
+      };
+    }
+
     const [created] = await db
       .insert(folders)
       .values({
@@ -318,7 +350,7 @@ export async function createFolder(input: unknown): Promise<ActionResult<FolderN
         parent_id: folders.parent_id,
       });
 
-    revalidateFolderViews(parentId ? [parentId] : []);
+    revalidateFolderViews();
 
     return { success: true, data: created };
   } catch (error) {
@@ -349,6 +381,26 @@ export async function renameFolder(
       return { success: false, error: parsedName.error };
     }
 
+    const [folder] = await db
+      .select({ id: folders.id, parent_id: folders.parent_id, name: folders.name })
+      .from(folders)
+      .where(and(eq(folders.id, id), eq(folders.user_id, userId)))
+      .limit(1);
+
+    if (!folder) {
+      return { success: false, error: "Folder not found" };
+    }
+
+    if (
+      folder.name.toLowerCase() !== parsedName.name.toLowerCase() &&
+      (await snippetNameClash(userId, folder.parent_id, parsedName.name))
+    ) {
+      return {
+        success: false,
+        error: `A file named "${parsedName.name}" already exists here.`,
+      };
+    }
+
     const [updated] = await db
       .update(folders)
       .set({ name: parsedName.name })
@@ -363,7 +415,7 @@ export async function renameFolder(
       return { success: false, error: "Folder not found" };
     }
 
-    revalidateFolderViews([id, ...(updated.parent_id ? [updated.parent_id] : [])]);
+    revalidateFolderViews();
 
     return { success: true, data: updated };
   } catch (error) {
@@ -440,7 +492,7 @@ export async function deleteFolder(
       statements as unknown as [typeof unfileSnippets, ...typeof unfileSnippets[]]
     );
 
-    revalidateFolderViews([id, ...subtreeIds]);
+    revalidateFolderViews();
 
     return {
       success: true,
@@ -451,6 +503,79 @@ export async function deleteFolder(
       return { success: false, error: NOT_EMPTY };
     }
     console.error("Error deleting folder:", error);
+    return { success: false, error: "Failed to delete folder" };
+  }
+}
+
+/**
+ * Deletes a folder and everything below it: every file filed anywhere in the
+ * subtree, then the folders deepest level first (the parent FK is `restrict`).
+ * Nothing is unfiled — that is what `deleteFolder` does, for the pages that
+ * still offer it. Returns the totals the confirmation dialog promised.
+ */
+export async function deleteFolderWithFiles(
+  id: string
+): Promise<ActionResult<{ folders: number; snippets: number }>> {
+  const userId = await currentUserId();
+  if (!userId) {
+    return { success: false, error: "Not authenticated" };
+  }
+
+  try {
+    if (!isUuid(id)) {
+      return { success: false, error: "Folder not found" };
+    }
+
+    const allFolders = await loadFolders(userId);
+    if (!allFolders.some((folder) => folder.id === id)) {
+      return { success: false, error: "Folder not found" };
+    }
+
+    const subtreeIds = [id, ...getDescendantIds(allFolders, id)];
+
+    const [counts] = await db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(snippets)
+      .where(
+        and(eq(snippets.user_id, userId), inArray(snippets.folder_id, subtreeIds))
+      );
+
+    const snippetCount = counts?.count ?? 0;
+    const levels = groupIdsDeepestFirst(allFolders, subtreeIds);
+
+    const deleteSnippets = db
+      .delete(snippets)
+      .where(
+        and(eq(snippets.user_id, userId), inArray(snippets.folder_id, subtreeIds))
+      );
+
+    const deleteStatements = levels.map((level) =>
+      db
+        .delete(folders)
+        .where(and(eq(folders.user_id, userId), inArray(folders.id, level)))
+    );
+
+    const statements = [deleteSnippets, ...deleteStatements];
+
+    // One transaction: a half-deleted subtree would leave rows no UI can reach.
+    await db.batch(
+      statements as unknown as [
+        typeof deleteSnippets,
+        ...typeof deleteSnippets[],
+      ]
+    );
+
+    revalidateFolderViews();
+
+    return {
+      success: true,
+      data: { folders: subtreeIds.length, snippets: snippetCount },
+    };
+  } catch (error) {
+    if (errorCode(error) === "23503") {
+      return { success: false, error: NOT_EMPTY };
+    }
+    console.error("Error deleting folder with files:", error);
     return { success: false, error: "Failed to delete folder" };
   }
 }
@@ -495,7 +620,7 @@ export async function moveSnippet(
       return { success: false, error: "Snippet not found" };
     }
 
-    revalidateFolderViews(folderId ? [folderId] : []);
+    revalidateFolderViews();
     revalidatePath(`/snippets/${updated.slug}`);
 
     return { success: true, data: null };
@@ -505,5 +630,156 @@ export async function moveSnippet(
     }
     console.error("Error moving snippet:", error);
     return { success: false, error: "Failed to move snippet" };
+  }
+}
+
+// --- Sharing -----------------------------------------------------------------
+//
+// A folder share is a bearer capability: 128 random bits in hex, stored on the
+// folder, clearing it revokes the link. The public read lives in
+// lib/sharedFolder.ts — this module only writes the token, owner-scoped.
+
+const SHARING_UNAVAILABLE = "Sharing is not available yet — the database update is pending.";
+
+/** 32 lowercase hex chars (a UUID without its dashes). */
+function newShareToken(): string {
+  return crypto.randomUUID().replace(/-/g, "");
+}
+
+/** Returns the folder's share token, creating one on first use. */
+export async function createFolderShare(
+  id: string
+): Promise<ActionResult<{ token: string }>> {
+  const userId = await currentUserId();
+  if (!userId) {
+    return { success: false, error: "Not authenticated" };
+  }
+
+  try {
+    if (!isUuid(id)) {
+      return { success: false, error: "Folder not found" };
+    }
+
+    const [folder] = await db
+      .select({ share_token: folders.share_token })
+      .from(folders)
+      .where(and(eq(folders.id, id), eq(folders.user_id, userId)))
+      .limit(1);
+
+    if (!folder) {
+      return { success: false, error: "Folder not found" };
+    }
+    if (folder.share_token) {
+      return { success: true, data: { token: folder.share_token } };
+    }
+
+    // Write only when no token is stored: two concurrent Share requests then
+    // converge on one URL instead of the second replacing the first.
+    const [updated] = await db
+      .update(folders)
+      .set({ share_token: newShareToken() })
+      .where(
+        and(
+          eq(folders.id, id),
+          eq(folders.user_id, userId),
+          isNull(folders.share_token)
+        )
+      )
+      .returning({ share_token: folders.share_token });
+
+    if (updated?.share_token) {
+      revalidateFolderViews();
+      return { success: true, data: { token: updated.share_token } };
+    }
+
+    // No row updated: another request stored a token first, or the folder is
+    // gone. Return the stored token so both callers get the same link.
+    const [again] = await db
+      .select({ share_token: folders.share_token })
+      .from(folders)
+      .where(and(eq(folders.id, id), eq(folders.user_id, userId)))
+      .limit(1);
+
+    if (!again) {
+      return { success: false, error: "Folder not found" };
+    }
+    if (!again.share_token) {
+      return { success: false, error: "Failed to create the share link" };
+    }
+
+    return { success: true, data: { token: again.share_token } };
+  } catch (error) {
+    if (errorCode(error) === "42703") {
+      return { success: false, error: SHARING_UNAVAILABLE };
+    }
+    console.error("Error creating folder share:", error);
+    return { success: false, error: "Failed to create the share link" };
+  }
+}
+
+/** The current token, or null when the folder is not shared. */
+export async function getFolderShare(
+  id: string
+): Promise<ActionResult<{ token: string | null }>> {
+  const userId = await currentUserId();
+  if (!userId) {
+    return { success: false, error: "Not authenticated" };
+  }
+
+  try {
+    if (!isUuid(id)) {
+      return { success: false, error: "Folder not found" };
+    }
+
+    const [folder] = await db
+      .select({ share_token: folders.share_token })
+      .from(folders)
+      .where(and(eq(folders.id, id), eq(folders.user_id, userId)))
+      .limit(1);
+
+    if (!folder) {
+      return { success: false, error: "Folder not found" };
+    }
+
+    return { success: true, data: { token: folder.share_token ?? null } };
+  } catch (error) {
+    if (errorCode(error) === "42703") {
+      return { success: false, error: SHARING_UNAVAILABLE };
+    }
+    console.error("Error reading folder share:", error);
+    return { success: false, error: "Failed to read the share link" };
+  }
+}
+
+/** Kills the link: the token is cleared, the old URL becomes a 404. */
+export async function revokeFolderShare(id: string): Promise<ActionResult<null>> {
+  const userId = await currentUserId();
+  if (!userId) {
+    return { success: false, error: "Not authenticated" };
+  }
+
+  try {
+    if (!isUuid(id)) {
+      return { success: false, error: "Folder not found" };
+    }
+
+    const [updated] = await db
+      .update(folders)
+      .set({ share_token: null })
+      .where(and(eq(folders.id, id), eq(folders.user_id, userId)))
+      .returning({ id: folders.id });
+
+    if (!updated) {
+      return { success: false, error: "Folder not found" };
+    }
+
+    revalidateFolderViews();
+    return { success: true, data: null };
+  } catch (error) {
+    if (errorCode(error) === "42703") {
+      return { success: false, error: SHARING_UNAVAILABLE };
+    }
+    console.error("Error revoking folder share:", error);
+    return { success: false, error: "Failed to revoke the share link" };
   }
 }

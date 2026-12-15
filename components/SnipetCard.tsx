@@ -3,7 +3,8 @@
 import { Snippet } from '@/db/schema';
 import { deleteSnippet, remove_saved_snippet } from '@/lib/actions/snipets';
 import { getLanguageColor, timeAgo } from '@/lib/utils';
-import { FileCode, Hash, Edit2, Trash2, AlertTriangle, BookmarkX } from 'lucide-react';
+import { Hash, Edit2, Trash2, AlertTriangle, BookmarkX } from 'lucide-react';
+import LanguageIcon from '@/components/LanguageIcon';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
@@ -70,8 +71,8 @@ const SnippetCard = ({ snippet, showActions = false, showUnsave = false }: Snipp
         className="group relative flex flex-col bg-gray-900/40 backdrop-blur-sm border border-white/5 rounded-2xl p-5 hover:bg-gray-800/60 hover:border-blue-500/30 transition-all duration-300 hover:-translate-y-1 hover:shadow-xl hover:shadow-blue-500/10"
       >
         <div className="flex items-start justify-between mb-4">
-          <div className="p-2 bg-blue-500/10 rounded-lg text-blue-400 group-hover:bg-blue-500/20 group-hover:text-blue-300 transition-colors">
-            <FileCode size={24} />
+          <div className="p-2 bg-blue-500/10 rounded-lg transition-colors group-hover:bg-blue-500/20">
+            <LanguageIcon language={snippet.language} size={24} />
           </div>
           <div className="flex items-center gap-2">
             <div className="flex items-center text-xs text-gray-500 font-mono bg-gray-950/50 px-2 py-1 rounded-md border border-white/5">
