@@ -1,0 +1,189 @@
+# Task 8: Fix the row menu, enlarge the editor canvas, add more languages
+
+Status: waiting for approval
+
+## Request
+
+Five things in the Codebase workspace:
+
+1. The **`…` rename/delete menu** is positioned badly.
+2. **Increase the size of the canvas** (the editor area).
+3. **Add more language support.**
+4. **Add `.md` file support** (see current state — `.md` already maps to `markdown`; `.mdx` is the gap).
+5. **Double-clicking a file or folder row starts an inline rename**, like a file explorer.
+
+## Current state / what is actually wrong
+
+- **Menu** (`components/CodebaseExplorer.tsx`, `components/ProjectList.tsx`): the menu is a `fixed`
+  element placed at `event.clientX / clientY`. The explorer is rendered inside
+  `<aside className="fixed … md:translate-x-0">`. A **transform makes the element the containing block for
+  fixed descendants**, so `fixed` is measured from the sidebar, not the viewport: the menu lands offset from
+  the cursor and gets clipped by the sidebar's width. Nothing clamps it to the viewport either, so a click
+  near the bottom/right edge pushes it off-screen. `ProjectList`'s menu has no transform ancestor, but has the
+  same edge problem.
+- **Canvas** (`app/page.tsx`, `components/CodebaseWorkspace.tsx`, `components/CodebasePane.tsx`): the page
+  wraps everything in `max-w-7xl px-4 py-10`, keeps the big hero + tab bar above the workspace, the row is
+  `calc(100vh - 18rem)` and Monaco is `calc(100vh - 26rem)`. A lot of the viewport goes to chrome.
+- **Languages**: `constant/languages.ts` has the 20-entry `SUPPORTED_LANGUAGES` tuple (single source for the
+  pg enum in `db/schema.ts` and the `/new` dropdown in `SnippetEditor.tsx`); `constant/index.ts` has a
+  required starter per language (`LANGUAGE_SNIPPETS: Record<SupportedLanguage, string>`); `lib/codebase.ts`
+  maps extensions (`LANGUAGE_BY_EXTENSION`); `EditorWrapper.tsx` maps a few ids to Monaco's names.
+  `plaintext` was added in Task 7 and is still **unapplied** (`migrations/0003`).
+- **Markdown is already supported**: `markdown` is in `SUPPORTED_LANGUAGES`, has a starter, and `.md` /
+  `.markdown` already map to it in `LANGUAGE_BY_EXTENSION` (a `prompt.md` created in Task 7 proves it). The
+  only Markdown gap is `.mdx`, which falls through to `plaintext` today.
+
+## Decisions
+
+- **Menu fix**: render the menu through `createPortal(..., document.body)` with a shared
+  `components/RowMenu.tsx` used by both the explorer and the project list. Position comes from the trigger
+  button's `getBoundingClientRect()` for `…` clicks and from the pointer for right-click; then it is
+  **clamped** to the viewport (8px gutter) and flipped above the trigger when there is no room below. Also
+  closes on scroll/resize (coordinates go stale).
+- **Bigger canvas**: on the project view only —
+  - the hero and tab bar collapse into a compact top row (project name + `← Projects` + the two tabs), so the
+    workspace starts ~7rem higher;
+  - the workspace takes the full width (`max-w-none`, small side padding) instead of `max-w-7xl`;
+  - the layout math moves to two CSS variables on the workspace (`--ws-top`) so the row is
+    `calc(100vh - var(--ws-top))` and Monaco is `calc(100vh - var(--ws-top) - var(--ws-chrome))`, where
+    `--ws-chrome` covers the project bar, pane header and Monaco's title bar. No more guessing a single number.
+- **Languages to add (14)**: `lua`, `dart`, `scala`, `r`, `perl`, `clojure`, `elixir`, `fsharp`, `xml`, `scss`,
+  `less`, `powershell`, `dockerfile`, `graphql`. Chosen because Monaco ships a built-in grammar for each, so
+  highlighting works with no new dependency. Each gets an entry in `SUPPORTED_LANGUAGES`, a starter in
+  `LANGUAGE_SNIPPETS`, and extension mappings in `LANGUAGE_BY_EXTENSION`:
+  `lua`, `dart`, `scala|sc`, `r`, `pl|pm`, `clj|cljs|cljc`, `ex|exs`, `fs|fsx|fsi`, `xml|svg|plist`,
+  `scss`, `less`, `ps1|psm1`, `graphql|gql`, and **`Dockerfile` by whole name** (it has no extension, so
+  `languageForName()` gets a small `LANGUAGE_BY_FILENAME` map before the extension lookup).
+- **Double-click renames**: `onDoubleClick` on a folder row or a file row opens the same inline rename input
+  the `…` menu opens (single click still opens the file / toggles the folder first — double-click on a folder
+  toggles twice, so it ends where it started). Keyboard/touch users keep the `…` menu and right-click; no new
+  shortcut. This is a click handler on the row, not on the `…` button, so the button itself never opens a
+  rename by accident.
+- **`.mdx` is added to the Markdown side** (`mdx: ".mdx"` → `markdown`, plus `mdx` in the filename map so
+  `foo.mdx` reads as Markdown rather than plaintext). No new enum value: it reuses `markdown`.
+- **EditorWrapper mapping**: add the explicit cases it is missing — `bash` → Monaco `shell` (today it falls
+  through as `file.bash`), `dockerfile` → `file.dockerfile`, the rest rely on the `file.<lang>` default.
+- **Migration**: `migrations/0004_*.sql` generated by `drizzle-kit generate`, containing only
+  `ALTER TYPE "public"."language" ADD VALUE …` lines. **Generated, not applied** (AGENTS.md) — it stacks on
+  the unapplied `0003`, so both `plaintext` and the 14 new languages stay unusable in the database until a
+  separate `migrate` approval. The plan says so again in Risks.
+
+## Steps
+
+- [x] 1. `components/RowMenu.tsx` (new, client): portal to `document.body`, props `{ anchor, items }` where
+      `anchor` is a DOMRect or point; measures itself after mount and clamps/flips inside an 8px gutter;
+      closes on outside click, Escape, scroll and resize. Item type `{ label, icon, danger?, disabled?,
+      onClick }`.
+- [x] 2. `components/CodebaseExplorer.tsx`: replace the inline `fixed` menu with `RowMenu`; `…` buttons pass
+      `event.currentTarget.getBoundingClientRect()`, right-click passes `{ x: clientX, y: clientY }`.
+      Add `onDoubleClick` to the folder and file rows → `setRenaming({ kind, id, name })`; the input already
+      selects-by-default, so focus it and select its text for a quick overwrite.
+- [x] 3. `components/ProjectList.tsx`: same swap (drops its own menu markup and listener).
+- [x] 4. Canvas: `app/page.tsx` — when a project is open, skip the big hero and render a compact bar with the
+      project name, the two tab links and the rest of the vertical space given to the workspace; the
+      container drops `max-w-7xl` for the workspace view. `CodebaseWorkspace.tsx` — set the two CSS variables
+      (`--ws-top`, `--ws-chrome`) on the row and size the row with them. `CodebasePane.tsx` — Monaco height
+      becomes `calc(100vh - var(--ws-top) - var(--ws-chrome))`; no magic numbers left in components.
+- [x] 5. `constant/languages.ts`: append the 14 languages. `constant/index.ts`: a starter for each (the
+      exhaustive record fails the build until it is done, which is the safety net).
+- [x] 6. `lib/codebase.ts`: extend `LANGUAGE_BY_EXTENSION`, add `LANGUAGE_BY_FILENAME` (`Dockerfile`), check it
+      before the extension lookup in `languageForName()`.
+- [x] 7. `components/EditorWrapper.tsx`: explicit `bash` → `shell` and `dockerfile` cases; leave the default
+      for the rest.
+- [x] 8. `npx drizzle-kit generate` → `migrations/0004_*.sql` with only the enum `ADD VALUE` lines + journal
+      entry. **Do not migrate.** Quote the SQL in Result.
+- [x] 9. `progress.md`, `ISSUES.md` (the fixed-position-inside-transform trap belongs there), `## Result`
+      here. Branch `fix/codebase-ux` (off `feat/projects`), commits: (a) RowMenu + both call sites,
+      (b) canvas variables, (c) languages + migration file. No push.
+
+## Files that will change
+
+New: `components/RowMenu.tsx`, `migrations/0004_*.sql` + journal.
+Changed: `components/CodebaseExplorer.tsx`, `components/ProjectList.tsx`, `app/page.tsx`,
+`components/CodebaseWorkspace.tsx`, `components/CodebasePane.tsx`, `components/EditorWrapper.tsx`,
+`constant/languages.ts`, `constant/index.ts`, `lib/codebase.ts`, `progress.md`, `ISSUES.md`,
+`task/prompt8.md`.
+Untouched: actions, API surface, Snippets tab, `/saved`, `/new` (its dropdown picks the new languages up
+automatically), `/snippets/[id]`, `/snippets/edit/[id]`, `NavBar`, `HomeTabs`.
+
+## Risks and breaking changes
+
+- **Migration gate**: until `migrate` runs, a file whose name maps to any new language (and `plaintext`)
+  fails server-side with "Failed to create snippet". Existing rows are untouched. Applying needs separate
+  approval.
+- **Language list grows the enum**: 20 → 34 values. Purely additive in Postgres; removing one later is not.
+- **Full-width workspace** changes the page's look on wide screens; the Snippets tab keeps its narrow
+  container.
+- **Portal menu** renders outside the sidebar's DOM stack — its click-away logic must listen on `document`
+  in the capture phase or the same click that opened it closes it (the explorer already opens on
+  `onClick` + `stopPropagation`; keep that and add `mousedown` guarding).
+- **Monaco model paths** stay `file.<lang>`; two files of the same language still share one model path, which
+  is unchanged behaviour and not addressed here.
+
+## How it will be verified
+
+1. `npx tsc --noEmit`, `npm run lint`, `npm run build` — all reported.
+2. `drizzle-kit generate` output quoted; the enum in the live DB is **not** changed.
+3. Throwaway node script (compiled with `tsc`, run with `node`, then deleted) checking
+   `languageForName`: `a.lua → lua`, `a.dart → dart`, `a.sc → scala`, `a.r → r`, `a.pl → perl`,
+   `a.cljs → clojure`, `a.exs → elixir`, `a.fsx → fsharp`, `a.svg → xml`, `a.ps1 → powershell`,
+   `Dockerfile → dockerfile`, `a.graphql → graphql`, `a.md → markdown`, `a.mdx → markdown`, and that old
+   mappings still hold.
+4. Signed in, browser: the `…` menu opens under/above the button inside the viewport (also at the bottom row
+   and the right edge, and at ~390px width); right-click does the same; Escape/outside click closes it.
+   The editor is visibly taller and wider; the page does not scroll to reach Save. Double-click a folder and a
+   file row → the inline rename input appears with the current name selected; Enter renames, Esc cancels, a
+   single click still opens the file; the `…` button itself never starts a rename.
+5. A new `main.lua` / `Dockerfile` file is refused until the migration is applied and is created with the
+   right language after it (so the failure is the expected one, not a code error).
+
+## Not included
+
+- Applying `0003` / `0004`, pushing branches, touching the pending PR.
+- A rendered Markdown preview (the editor stays source-only), `.md` front-matter handling, or a language
+  picker.
+- A language picker for new files (extension decides), per-file language override, or Monaco grammar bundles
+  for languages it does not ship.
+- Resizing the sidebar, drag-to-resize the canvas, or user-adjustable editor height.
+- Fixing the pre-existing `h-[calc(100vh-64px)]` in the loading screens (offered separately).
+
+## Result
+
+Status: done. Branch `fix/codebase-ux` (off `feat/projects`), not pushed. **`0004` (and `0003`) are generated,
+not applied.**
+
+**What changed**
+
+- `components/RowMenu.tsx` (new): portal to `document.body`, anchors to a `DOMRect` (the `…` button) or a
+  pointer point (right-click), measures itself and clamps into an 8px viewport gutter, flips above the trigger
+  when it does not fit below, closes on outside mousedown / Escape / resize / scroll.
+- `CodebaseExplorer.tsx` / `ProjectList.tsx`: both menus now go through `RowMenu` (the inline `fixed` menu and
+  the local `MenuItem` are gone). `…` buttons pass `getBoundingClientRect()`, right-click passes the pointer.
+  Row `onDoubleClick` starts the inline rename for folders and files, with the name pre-selected.
+- Canvas: `app/page.tsx` splits into `CodebaseView` — inside a project the hero and `max-w-7xl` are replaced by
+  a compact bar (`← Projects`, project name, the two tabs, the sharing note) and a full-width workspace;
+  `HomeTabs` gained a `compact` prop. `CodebaseWorkspace` drops its own project bar and sets `--ws-top: 6rem`
+  and `--ws-chrome: 6rem` on its root; the row is `height: calc(100vh - var(--ws-top))` and Monaco is
+  `calc(100vh - var(--ws-top) - var(--ws-chrome))`. No magic numbers in the pane.
+- Languages: 14 added to `SUPPORTED_LANGUAGES` (lua, dart, scala, r, perl, clojure, elixir, fsharp, xml, scss,
+  less, powershell, dockerfile, graphql) with a starter each; `LANGUAGE_BY_EXTENSION` extended and a new
+  `LANGUAGE_BY_FILENAME` handles `Dockerfile` / `Containerfile` (and `prod.Dockerfile` via the extension);
+  `.mdx` now maps to `markdown`. `EditorWrapper` maps `bash` → Monaco `shell` and `dockerfile` → `Dockerfile`.
+- `migrations/0004_clean_gunslinger.sql`: 14 `ALTER TYPE "public"."language" ADD VALUE …` lines, nothing else.
+
+**Verified**
+
+- `npx tsc --noEmit` 0, `npm run lint` 0, `npm run build` 0 (routes unchanged, `/_not-found` static).
+- `npx drizzle-kit generate` produced only the enum statements; **not applied** (the DB still has 20 values).
+- Throwaway node script (`tsc` → `.tmp-check` → `node`, deleted): 27/27 `languageForName` cases pass —
+  every new extension, `R` case-insensitivity, `Dockerfile`/`dockerfile`/`prod.Dockerfile`, `.md`/`.mdx` →
+  `markdown`, plus old ones (`tsx`→typescript, `rs`→rust, `yml`→yaml, `Makefile`/`notes.txt`→plaintext) and
+  `extensionOf('.env')`/`extensionOf('a.')` → `null`.
+- Signed out (`curl`): project list and project+file URLs still redirect to sign-in with no error in the log.
+
+**Not verified**
+
+- The signed-in browser behaviour: menu placement near the bottom/right edge and in the 390px drawer, the
+  taller/wider editor, double-click rename. No credentials here.
+- Files whose language is one of the new values (or `plaintext`) fail server-side until `drizzle-kit migrate`
+  applies `0003` + `0004` — that is the expected gate, not a code error.

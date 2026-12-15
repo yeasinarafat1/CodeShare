@@ -49,6 +49,13 @@ Newest first inside each section. The maintenance rules live in `AGENTS.md` Rule
 
 ## Resolved
 
+### 2026-12-14 — The `…` rename/delete menu opened in the wrong place
+- **Symptom:** the row menu appeared offset from the button or clipped, not under the cursor, especially next to the sidebar.
+- **Cause:** the menu was `position: fixed` at `clientX/clientY` but rendered inside `<aside className="fixed … md:translate-x-0">`. A `transform` makes an element the **containing block for fixed descendants**, so the coordinates were measured from the sidebar, not the viewport; nothing clamped it either.
+- **Fix:** new `components/RowMenu.tsx` renders through `createPortal(…, document.body)`, anchors to the trigger's `getBoundingClientRect()` (or the pointer for right-click), then clamps into an 8px viewport gutter and flips above the trigger when there is no room below. Explorer and project list both use it.
+- **Verified:** `tsc` 0, `lint` 0, `build` 0; signed-out pages render. Browser placement not checked here (no session).
+- **Where:** `components/RowMenu.tsx`, `components/CodebaseExplorer.tsx`, `components/ProjectList.tsx`.
+
 ### 2026-12-14 — The editor pane showed the file name but no code
 - **Symptom:** on `/?tab=codebase&project=…&file=<slug>` (and after clicking a file) the pane header showed `index.js` + Save, but the code area was blank with no way to type.
 - **Cause:** `h-[calc(100vh-18rem)]` and Monaco's `height="calc(100vh-18rem)"` are **invalid CSS** — `calc()` needs whitespace around `-`. Tailwind emits an arbitrary value verbatim, so the class produced a dropped declaration: the workspace row had no height and the editor collapsed to 0px.

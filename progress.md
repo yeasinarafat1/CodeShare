@@ -53,12 +53,22 @@ style with real spaces and `calc(100vh - 26rem)` for the editor.
 **Still open:** `0003` (`plaintext`) has **not** been applied — the enum still has 20 values, so a file with
 an unknown extension (e.g. `notes.txt`) still fails. Needs "approve migrate 0003".
 
+**Task 8 done — row menu fixed, bigger canvas, 14 more languages.** Branch `fix/codebase-ux` (off
+`feat/projects`), not pushed. `RowMenu` is a portal with viewport clamping; project view is a compact bar +
+full-width workspace sized by `--ws-top` / `--ws-chrome`; double-click on a tree row starts rename; `lua,
+dart, scala, r, perl, clojure, elixir, fsharp, xml, scss, less, powershell, dockerfile, graphql` added (with
+`.mdx` → markdown). `migrations/0004_clean_gunslinger.sql` generated, **not applied** — so `0003` + `0004`
+both still wait for a `migrate` approval. `tsc` 0, `lint` 0, `build` 0, language mapping 27/27 via a
+throwaway node script.
+
 ## Next step
 
-0. **Signed-in walk of Task 7** (no credentials here): project cards, open a project, New project / rename /
+0. **Signed-in walk of Task 8**: the `…` / right-click menu near the bottom and right edges, double-click
+rename, the taller editor, and the new languages (after `approve migrate 0003 + 0004`).
+1. **Signed-in walk of Task 7** (no credentials here): project cards, open a project, New project / rename /
 typed delete, file at the project root, Back to projects with unsaved edits, `?file=` from another project
 ignored. Then the Task 5 walk and `migrate` for `0003` (`plaintext`).
-1. **Signed-in walk of Task 5** (no credentials here): create folder → nested folder → new `index.ts` → edit →
+2. **Signed-in walk of Task 5** (no credentials here): create folder → nested folder → new `index.ts` → edit →
 Ctrl+S → reload; rename a file so its extension changes; delete a folder and check the counts match what
 vanished; open the drawer at ~390px; trigger the unsaved-changes prompt. Then decide on
 `migrate` for `0003` (`plaintext`).
@@ -168,6 +178,14 @@ Open items the user can pick up:
   "Production Keys are only allowed for domain codeshare.arafatlab.bond".
 
 ## Done
+
+### 2026-12-14 — Task 8: RowMenu portal, bigger canvas, 14 languages
+`components/RowMenu.tsx` (portal + clamp/flip) replaces the inline fixed menus in the explorer and project
+list; double-click on a folder/file row renames inline; project view got a compact bar, full width and CSS
+variables `--ws-top`/`--ws-chrome` for the row and Monaco heights; `SUPPORTED_LANGUAGES` + starters + extension
+and filename maps extended (Dockerfile by name, `.mdx` → markdown), `EditorWrapper` maps bash → shell and
+dockerfile. Verified: tsc/lint/build 0, 27/27 language cases via a throwaway node script, signed-out URLs
+redirect. Not verified: signed-in browser; `0004` (and `0003`) not applied.
 
 ### 2026-12-14 — Task 7: Projects (Codebase = project list → workspace)
 A project is a root folder (no migration). `lib/codebase.ts`: `projectTree()`/`listProjects()`/`projectOfFile()`
