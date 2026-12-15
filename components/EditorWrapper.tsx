@@ -48,6 +48,11 @@ const EditorWrapper: React.FC<EditorWrapperProps> = ({
       case 'plaintext':
         // Monaco calls the bare language "plaintext"; the path gives it a .txt icon.
         return { language: 'plaintext', path: 'file.txt' };
+      case 'bash':
+        // Monaco's id for shell script is "shell"; "bash" is not a language there.
+        return { language: 'shell', path: 'file.sh' };
+      case 'dockerfile':
+        return { language: 'dockerfile', path: 'Dockerfile' };
       case 'javascript':
         return { language: 'javascript', path: 'file.js' };
       default:

@@ -183,4 +183,94 @@ data:
   // a new `.txt` file look broken, so it gets one line of usage instead.
   plaintext: `Write anything here. This file has no known language, so it is
 stored as plain text.`,
+
+  lua: `-- Lua Example
+local function greet(name)
+  print("Hello, " .. name .. "!")
+end
+
+greet("World")`,
+
+  dart: `// Dart Example
+void main() {
+  print('Hello, World!');
+}`,
+
+  scala: `// Scala Example
+object Main:
+  def main(args: Array[String]): Unit =
+    println("Hello, World!")`,
+
+  r: `# R Example
+numbers <- c(1, 2, 3, 4, 5)
+print(mean(numbers))`,
+
+  perl: `#!/usr/bin/perl
+use strict;
+use warnings;
+
+print "Hello, World!\\n";`,
+
+  clojure: `; Clojure Example
+(defn greet [name]
+  (println (str "Hello, " name "!")))
+
+(greet "World")`,
+
+  elixir: `# Elixir Example
+defmodule Hello do
+  def greet(name) do
+    IO.puts("Hello, #{name}!")
+  end
+end`,
+
+  fsharp: `// F# Example
+let numbers = [ 1; 2; 3 ]
+let sum = numbers |> List.sum
+printfn "Sum: %d" sum`,
+
+  xml: `<note>
+  <to>World</to>
+  <message>Hello!</message>
+</note>`,
+
+  scss: `// SCSS Example
+$primary: #3b82f6;
+
+.button {
+  color: $primary;
+  &:hover {
+    opacity: 0.8;
+  }
+}`,
+
+  less: `// Less Example
+@primary: #3b82f6;
+
+.button {
+  color: @primary;
+  &:hover {
+    opacity: 0.8;
+  }
+}`,
+
+  powershell: `# PowerShell Example
+$numbers = 1..5
+$numbers | ForEach-Object { Write-Output "Number: $_" }`,
+
+  dockerfile: `# Dockerfile Example
+FROM node:22-alpine
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci --omit=dev
+COPY . .
+CMD ["node", "index.js"]`,
+
+  graphql: `# GraphQL Example
+query GetSnippet($slug: String!) {
+  snippet(slug: $slug) {
+    title
+    language
+  }
+}`,
 };

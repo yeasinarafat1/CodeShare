@@ -78,6 +78,39 @@ const LANGUAGE_BY_EXTENSION: Readonly<Record<string, SupportedLanguage>> = {
   markdown: "markdown",
   yml: "yaml",
   yaml: "yaml",
+  mdx: "markdown",
+  lua: "lua",
+  dart: "dart",
+  scala: "scala",
+  sc: "scala",
+  r: "r",
+  pl: "perl",
+  pm: "perl",
+  clj: "clojure",
+  cljs: "clojure",
+  cljc: "clojure",
+  ex: "elixir",
+  exs: "elixir",
+  fs: "fsharp",
+  fsx: "fsharp",
+  fsi: "fsharp",
+  xml: "xml",
+  svg: "xml",
+  plist: "xml",
+  scss: "scss",
+  less: "less",
+  ps1: "powershell",
+  psm1: "powershell",
+  graphql: "graphql",
+  gql: "graphql",
+  // `prod.Dockerfile` also reads as a Dockerfile, not just the bare name.
+  dockerfile: "dockerfile",
+};
+
+/** Whole-name matches, for files whose name is the format (no extension). */
+const LANGUAGE_BY_FILENAME: Readonly<Record<string, SupportedLanguage>> = {
+  dockerfile: "dockerfile",
+  containerfile: "dockerfile",
 };
 
 /** Lowercased extension without the dot, or null when the name has none. */
@@ -95,6 +128,14 @@ export function extensionOf(name: string): string | null {
 
 /** The language a file name implies; `plaintext` for anything unknown. */
 export function languageForName(name: string): SupportedLanguage {
+  // Checked before the extension: `Dockerfile` has none (and `prod.Dockerfile`
+  // should still be a Dockerfile below, so both spellings are handled).
+  const whole = name.trim().toLowerCase();
+  const byName = LANGUAGE_BY_FILENAME[whole];
+  if (byName) {
+    return byName;
+  }
+
   const extension = extensionOf(name);
 
   if (!extension) {
