@@ -22,6 +22,90 @@ export interface SharedFolder {
 /** 32 lowercase hex chars, the shape `createFolderShare` writes. */
 export const SHARE_TOKEN_PATTERN = /^[0-9a-f]{32}$/;
 
+export interface SharedTarget {
+  /** The sharing owner — used only to scope the next query, never returned. */
+  userId: string;
+  folderId: string;
+  name: string;
+  /** The shared folder and every folder below it. */
+  subtreeIds: string[];
+}
+
+/**
+ * Token → the folder it points at, plus the subtree ids that bound what the
+ * link may read. Null for an unknown/revoked token, a bad token shape, or a
+ * database without the share_token column (SQLSTATE 42703).
+ */
+export async function resolveShareToken(token: string): Promise<SharedTarget | null> {
+  if (typeof token !== "string" || !SHARE_TOKEN_PATTERN.test(token)) {
+    return null;
+  }
+
+  try {
+    const [folder] = await db
+      .select({ id: folders.id, user_id: folders.user_id, name: folders.name })
+      .from(folders)
+      .where(eq(folders.share_token, token))
+      .limit(1);
+
+    if (!folder) {
+      return null;
+    }
+
+    const owned = await db
+      .select({ id: folders.id, name: folders.name, parent_id: folders.parent_id })
+      .from(folders)
+      .where(eq(folders.user_id, folder.user_id));
+
+    return {
+      userId: folder.user_id,
+      folderId: folder.id,
+      name: folder.name,
+      subtreeIds: [folder.id, ...getDescendantIds(owned, folder.id)],
+    };
+  } catch (error) {
+    if (errorCode(error) === "42703") {
+      return null;
+    }
+    console.error("Error resolving share token:", error);
+    return null;
+  }
+}
+
+/** The code of one file, only when the token's folder contains it. */
+export async function readSharedFile(
+  token: string,
+  slug: string
+): Promise<{ title: string; language: string; code: string } | null> {
+  if (typeof slug !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(slug)) {
+    return null;
+  }
+
+  const target = await resolveShareToken(token);
+  if (!target) {
+    return null;
+  }
+
+  try {
+    const [row] = await db
+      .select({ title: snippets.title, language: snippets.language, code: snippets.code })
+      .from(snippets)
+      .where(
+        and(
+          eq(snippets.slug, slug),
+          eq(snippets.user_id, target.userId),
+          inArray(snippets.folder_id, target.subtreeIds)
+        )
+      )
+      .limit(1);
+
+    return row ?? null;
+  } catch (error) {
+    console.error("Error reading shared file:", error);
+    return null;
+  }
+}
+
 /** Postgres SQLSTATE from a driver error, walking the wrapped `cause`. */
 function errorCode(error: unknown): string | null {
   let current: unknown = error;
@@ -46,27 +130,19 @@ function errorCode(error: unknown): string | null {
  * does not exist yet (migration 0005 pending: SQLSTATE 42703).
  */
 export async function getSharedFolder(token: string): Promise<SharedFolder | null> {
-  if (typeof token !== "string" || !SHARE_TOKEN_PATTERN.test(token)) {
+  const target = await resolveShareToken(token);
+  if (!target) {
     return null;
   }
 
   try {
-    const [folder] = await db
-      .select({ id: folders.id, user_id: folders.user_id, name: folders.name })
-      .from(folders)
-      .where(eq(folders.share_token, token))
-      .limit(1);
-
-    if (!folder) {
-      return null;
-    }
-
+    const folder = { id: target.folderId, user_id: target.userId, name: target.name };
     const owned = await db
       .select({ id: folders.id, name: folders.name, parent_id: folders.parent_id })
       .from(folders)
       .where(eq(folders.user_id, folder.user_id));
 
-    const subtreeIds = [folder.id, ...getDescendantIds(owned, folder.id)];
+    const subtreeIds = target.subtreeIds;
 
     const files = await db
       .select({
