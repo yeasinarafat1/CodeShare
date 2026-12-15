@@ -96,9 +96,9 @@ const CodebasePane: React.FC<PaneProps> = ({
           onChange={(value) => onChange(value ?? '')}
           readOnly={false}
           // Spaces matter: "calc(100vh-18rem)" is invalid CSS and collapses Monaco.
-          // 18rem is the workspace row; the rest is the project bar, the pane
-          // header and Monaco's own title bar.
-          height="calc(100vh - 26rem)"
+          // Both variables come from CodebaseWorkspace: the page chrome above the
+          // row, and the pane header + title bar inside it.
+          height="calc(100vh - var(--ws-top) - var(--ws-chrome))"
         />
       </div>
     ) : (

@@ -1,5 +1,7 @@
 // app/page.tsx (Server Component) — Home: the file list and the codebase.
 import React from 'react';
+import Link from 'next/link';
+import { ArrowLeft } from 'lucide-react';
 import { auth } from '@clerk/nextjs/server';
 
 import HomeTabs from '@/components/HomeTabs';
@@ -38,21 +40,29 @@ const HomePage = async ({ searchParams }: PageProps) => {
   const { tab, file, project } = await searchParams;
   const activeTab = tab === 'codebase' ? 'codebase' : 'snippets';
 
+  // The codebase view rewrites its own chrome: inside a project the hero and
+  // the page padding are what the editor needs, so they are dropped there.
+  if (activeTab === 'codebase') {
+    return <CodebaseView project={project} slug={file} />;
+  }
+
   return (
     <div className="max-w-7xl mx-auto px-4 py-10">
-      <header className="mb-8">
-        <h1 className="text-4xl md:text-5xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-blue-400 via-purple-400 to-pink-400">
-          Where your ideas take shape.
-        </h1>
-        <p className="text-gray-400 mt-3">Loose snippets, saved snippets, and your projects.</p>
-      </header>
-
-      <HomeTabs active={activeTab} />
-
-      {activeTab === 'snippets' ? <SnippetsTab /> : <CodebaseTab project={project} slug={file} />}
+      <PageHeader />
+      <HomeTabs active="snippets" />
+      <SnippetsTab />
     </div>
   );
 };
+
+const PageHeader = () => (
+  <header className="mb-8">
+    <h1 className="text-4xl md:text-5xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-blue-400 via-purple-400 to-pink-400">
+      Where your ideas take shape.
+    </h1>
+    <p className="text-gray-400 mt-3">Loose snippets, saved snippets, and your projects.</p>
+  </header>
+);
 
 /** Files with no folder, plus everything the user saved. */
 const SnippetsTab = async () => {
@@ -119,7 +129,7 @@ const SnippetsTab = async () => {
  * for that project. Code is fetched only for the file in the URL, and only when
  * that file really lives inside the open project.
  */
-const CodebaseTab = async ({ project, slug }: { project?: string; slug?: string }) => {
+const CodebaseView = async ({ project, slug }: { project?: string; slug?: string }) => {
   const foldersResult = await listFolders();
   const folders = foldersResult.success && foldersResult.data ? foldersResult.data : [];
 
@@ -135,10 +145,14 @@ const CodebaseTab = async ({ project, slug }: { project?: string; slug?: string 
     // A missing, foreign or deleted project is indistinguishable from no project
     // at all: same list, one neutral line of text.
     return (
-      <ProjectList
-        projects={projects}
-        notice={project ? 'That project is gone. Pick another one.' : null}
-      />
+      <div className="max-w-7xl mx-auto px-4 py-10">
+        <PageHeader />
+        <HomeTabs active="codebase" />
+        <ProjectList
+          projects={projects}
+          notice={project ? 'That project is gone. Pick another one.' : null}
+        />
+      </div>
     );
   }
 
@@ -151,13 +165,30 @@ const CodebaseTab = async ({ project, slug }: { project?: string; slug?: string 
       ? toOpenFile(opened.data)
       : null;
 
+  // Project view: one compact bar, then the workspace across the full width.
   return (
-    <CodebaseWorkspace
-      project={{ id: tree.id, name: tree.name }}
-      root={tree}
-      folders={folders.map(({ id, name, parent_id }) => ({ id, name, parent_id }))}
-      initialFile={initialFile}
-    />
+    <div className="px-3 py-4">
+      <div className="mb-3 flex flex-wrap items-center gap-3">
+        <Link
+          href="/?tab=codebase"
+          className="inline-flex items-center gap-1 rounded px-2 py-1 text-sm text-gray-300 hover:bg-white/10 hover:text-white"
+        >
+          <ArrowLeft size={14} /> Projects
+        </Link>
+        <span className="truncate text-sm font-semibold text-white">{tree.name}</span>
+        <HomeTabs active="codebase" compact />
+        <span className="ml-auto hidden text-xs text-gray-500 sm:inline">
+          Anyone with a file&apos;s link can view it
+        </span>
+      </div>
+
+      <CodebaseWorkspace
+        project={{ id: tree.id, name: tree.name }}
+        root={tree}
+        folders={folders.map(({ id, name, parent_id }) => ({ id, name, parent_id }))}
+        initialFile={initialFile}
+      />
+    </div>
   );
 };
 

@@ -4,9 +4,7 @@
 // unsaved buffer, the save path, and the guard that stops a click from throwing
 // that buffer away. The tree and pane below are presentational.
 import React from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft } from 'lucide-react';
 
 import CodebaseExplorer from '@/components/CodebaseExplorer';
 import CodebasePane from '@/components/CodebasePane';
@@ -231,26 +229,19 @@ const CodebaseWorkspace: React.FC<WorkspaceProps> = ({ project, root, folders, i
   );
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-white/10 bg-gray-900/40">
-      {/* The project bar. The back link is an ordinary internal link, so the
-          unsaved-changes guard below catches it like any other navigation. */}
-      <div className="flex items-center gap-2 border-b border-white/10 px-3 py-2 text-sm">
-        <Link
-          href="/?tab=codebase"
-          className="inline-flex items-center gap-1 rounded px-2 py-1 text-gray-300 hover:bg-white/10 hover:text-white"
-        >
-          <ArrowLeft size={14} /> Projects
-        </Link>
-        <span className="text-gray-600">/</span>
-        <span className="truncate font-medium text-white">{project.name}</span>
-        <span className="ml-auto hidden text-xs text-gray-500 sm:inline">
-          Anyone with a file&apos;s link can view it
-        </span>
-      </div>
-
-      {/* calc() needs spaces around the minus: Tailwind's h-[calc(100vh-18rem)] emits
-          invalid CSS and the row loses its height. Inline style keeps it readable. */}
-      <div className="flex min-h-[28rem]" style={{ height: 'calc(100vh - 18rem)' }}>
+    <div
+      className="overflow-hidden rounded-2xl border border-white/10 bg-gray-900/40"
+      // The two numbers the layout depends on, in one place. calc() needs real
+      // spaces around its minus sign — "calc(100vh-6rem)" is invalid CSS.
+      style={
+        {
+          '--ws-top': '6rem', // compact bar + page padding, above the row
+          '--ws-chrome': '6rem', // pane header + Monaco's title bar, inside the row
+          height: 'calc(100vh - var(--ws-top))',
+        } as React.CSSProperties
+      }
+    >
+      <div className="flex h-full min-h-[28rem]">
       {drawerOpen ? (
         <div
           className="fixed inset-0 z-30 bg-black/60 md:hidden"

@@ -17,10 +17,10 @@ const activeClass = 'bg-blue-500/10 text-blue-300 border border-blue-500/25';
 const idleClass =
   'text-gray-400 border border-transparent hover:bg-white/5 hover:text-white';
 
-const HomeTabs: React.FC<{ active: HomeTab }> = ({ active }) => (
+const HomeTabs: React.FC<{ active: HomeTab; compact?: boolean }> = ({ active, compact }) => (
   <nav
     aria-label="Home sections"
-    className="mb-8 inline-flex gap-1 rounded-xl border border-white/10 bg-gray-900/60 p-1"
+    className={`${compact ? '' : 'mb-8'} inline-flex gap-1 rounded-xl border border-white/10 bg-gray-900/60 p-1`}
   >
     {TABS.map(({ id, label, icon: Icon }) => (
       <Link
