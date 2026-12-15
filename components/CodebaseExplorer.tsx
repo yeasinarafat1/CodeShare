@@ -32,7 +32,8 @@ import {
 import { MAX_FOLDER_DEPTH, type FolderNode } from '@/lib/folders';
 
 interface ExplorerProps {
-  tree: CodebaseNode[];
+  /** The open project: its own files and subfolders are the tree root. */
+  root: CodebaseNode;
   folders: FolderNode[];
   selectedSlug: string | null;
   onOpen: (slug: string) => void;
@@ -56,7 +57,7 @@ const iconButton =
   'rounded p-1 text-gray-500 opacity-0 transition-opacity hover:bg-white/10 hover:text-white group-hover:opacity-100 focus:opacity-100';
 
 const CodebaseExplorer: React.FC<ExplorerProps> = ({
-  tree,
+  root,
   folders,
   selectedSlug,
   onOpen,
@@ -94,7 +95,7 @@ const CodebaseExplorer: React.FC<ExplorerProps> = ({
       return null;
     };
 
-    const folderId = findFolderId(tree);
+    const folderId = findFolderId(root.children);
     if (folderId) {
       for (const folder of pathTo(folders, folderId)) {
         ids.add(folder.id);
@@ -102,7 +103,7 @@ const CodebaseExplorer: React.FC<ExplorerProps> = ({
     }
 
     return ids;
-  }, [selectedSlug, tree, folders]);
+  }, [selectedSlug, root, folders]);
 
   const isExpanded = (id: string) => overrides.get(id) ?? ancestorIds.has(id);
 
@@ -162,7 +163,7 @@ const CodebaseExplorer: React.FC<ExplorerProps> = ({
   };
 
   const submitFile = async (parentId: string, name: string) => {
-    const parent = tree.length > 0 ? findNode(tree, parentId) : null;
+    const parent = parentId === root.id ? root : findNode(root.children, parentId);
     if (parent && hasSibling(parent, name)) {
       setError('A file or folder with that name already exists here.');
       return;
@@ -413,10 +414,11 @@ const CodebaseExplorer: React.FC<ExplorerProps> = ({
   const atDepthLimit = (parentId: string | null) =>
     depthOf(parentId) + 1 >= MAX_FOLDER_DEPTH;
 
-  // The folder the toolbar writes into: the one holding the open file.
-  const selectedFolderId = React.useMemo(() => {
+  // Where the toolbar's "New file" lands: the folder of the open file, or the
+  // project root when nothing is open (a file may sit at the project root).
+  const targetFolderId = React.useMemo(() => {
     if (!selectedSlug) {
-      return null;
+      return root.id;
     }
 
     const walk = (nodes: readonly CodebaseNode[]): string | null => {
@@ -432,8 +434,8 @@ const CodebaseExplorer: React.FC<ExplorerProps> = ({
       return null;
     };
 
-    return walk(tree);
-  }, [selectedSlug, tree]);
+    return walk(root.children) ?? root.id;
+  }, [selectedSlug, root]);
 
   const menuFolder = menu && menu.target.kind === 'folder' ? menu.target.node : null;
   const menuFile = menu && menu.target.kind === 'file' ? menu.target : null;
@@ -443,17 +445,13 @@ const CodebaseExplorer: React.FC<ExplorerProps> = ({
       <div className="flex items-center gap-1 border-b border-white/10 px-2 py-2">
         <button
           type="button"
-          disabled={working || busy || !selectedFolderId}
-          onClick={() => {
-            if (selectedFolderId) {
-              setCreating({ kind: 'file', parentId: selectedFolderId });
-            }
-          }}
+          disabled={working || busy}
+          onClick={() => setCreating({ kind: 'file', parentId: targetFolderId })}
           className="flex items-center gap-1 rounded px-1.5 py-1 text-xs text-gray-300 hover:bg-white/10 hover:text-white disabled:opacity-40"
           title={
-            selectedFolderId
-              ? 'New file in the folder of the open file'
-              : 'Open a file first — the top level holds folders only'
+            selectedSlug
+              ? 'New file beside the open file'
+              : 'New file at the project root'
           }
         >
           <FilePlus2 size={14} /> New file
@@ -461,9 +459,9 @@ const CodebaseExplorer: React.FC<ExplorerProps> = ({
         <button
           type="button"
           disabled={working || busy}
-          onClick={() => setCreating({ kind: 'folder', parentId: null })}
+          onClick={() => setCreating({ kind: 'folder', parentId: root.id })}
           className="flex items-center gap-1 rounded px-1.5 py-1 text-xs text-gray-300 hover:bg-white/10 hover:text-white disabled:opacity-40"
-          title="New folder at the top level"
+          title="New folder in this project"
         >
           <FolderPlus size={14} /> New folder
         </button>
@@ -471,16 +469,66 @@ const CodebaseExplorer: React.FC<ExplorerProps> = ({
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-1 py-1">
-        {creating?.parentId === null && creating.kind === 'folder'
-          ? inlineInput('New folder name', '', (value) => submitFolder(null, value), () => setCreating(null), 0)
+        {/* Inline naming at the project root. */}
+        {creating?.parentId === root.id && creating.kind === 'folder'
+          ? inlineInput('New folder name', '', (value) => submitFolder(root.id, value), () => setCreating(null), 0)
+          : null}
+        {creating?.parentId === root.id && creating.kind === 'file'
+          ? inlineInput('New file name, e.g. index.ts', '', (value) => submitFile(root.id, value), () => setCreating(null), 0)
           : null}
 
-        {tree.length === 0 && !creating ? (
+        {root.files.map((file) => {
+          const fileRenaming = renaming?.kind === 'file' && renaming.id === file.id;
+
+          return (
+            <div key={file.id}>
+              <div
+                className={`${rowClass} ${
+                  file.slug === selectedSlug
+                    ? 'bg-blue-500/15 text-white'
+                    : 'text-gray-400 hover:bg-white/5'
+                }`}
+                onContextMenu={(event) =>
+                  openMenu(event, { kind: 'file', file, parentId: root.id })
+                }
+              >
+                <button
+                  type="button"
+                  onClick={() => onOpen(file.slug)}
+                  className="flex min-w-0 flex-1 items-center gap-1.5 py-1.5 pl-6"
+                >
+                  <FileCode size={14} className="shrink-0 opacity-70" />
+                  <span className="truncate">{file.title}</span>
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Actions for ${file.title}`}
+                  onClick={(event) => openMenu(event, { kind: 'file', file, parentId: root.id })}
+                  className={iconButton}
+                >
+                  <MoreHorizontal size={15} />
+                </button>
+              </div>
+
+              {fileRenaming
+                ? inlineInput(
+                    'File name',
+                    file.title,
+                    (value) => submitRename({ kind: 'file', id: file.id, name: file.title }, value),
+                    () => setRenaming(null),
+                    0
+                  )
+                : null}
+            </div>
+          );
+        })}
+
+        {root.children.length === 0 && root.files.length === 0 && !creating ? (
           <p className="px-2 py-6 text-center text-xs text-gray-500">
-            No folders yet. Create one, then add files inside it.
+            This project is empty. Add a file or a folder to get started.
           </p>
         ) : (
-          renderNodes(tree, 0)
+          renderNodes(root.children, 0)
         )}
 
         {error ? <p className="px-2 py-2 text-xs text-red-300">{error}</p> : null}

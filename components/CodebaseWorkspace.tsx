@@ -4,7 +4,9 @@
 // unsaved buffer, the save path, and the guard that stops a click from throwing
 // that buffer away. The tree and pane below are presentational.
 import React from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { ArrowLeft } from 'lucide-react';
 
 import CodebaseExplorer from '@/components/CodebaseExplorer';
 import CodebasePane from '@/components/CodebasePane';
@@ -13,14 +15,17 @@ import { pathTo, toOpenFile, type CodebaseNode, type OpenFile } from '@/lib/code
 import type { FolderNode } from '@/lib/folders';
 
 interface WorkspaceProps {
-  tree: CodebaseNode[];
+  /** The project this workspace belongs to. */
+  project: { id: string; name: string };
+  /** The project as a tree root: its own files and its subfolders. */
+  root: CodebaseNode;
   folders: FolderNode[];
   initialFile: OpenFile | null;
 }
 
 type PendingAction = { kind: 'file'; slug: string } | { kind: 'href'; href: string };
 
-const CodebaseWorkspace: React.FC<WorkspaceProps> = ({ tree, folders, initialFile }) => {
+const CodebaseWorkspace: React.FC<WorkspaceProps> = ({ project, root, folders, initialFile }) => {
   const router = useRouter();
 
   // `initialFile` is initial state only, on purpose: the URL is updated with
@@ -219,7 +224,24 @@ const CodebaseWorkspace: React.FC<WorkspaceProps> = ({ tree, folders, initialFil
   );
 
   return (
-    <div className="flex h-[calc(100vh-16rem)] min-h-[28rem] overflow-hidden rounded-2xl border border-white/10 bg-gray-900/40">
+    <div className="overflow-hidden rounded-2xl border border-white/10 bg-gray-900/40">
+      {/* The project bar. The back link is an ordinary internal link, so the
+          unsaved-changes guard below catches it like any other navigation. */}
+      <div className="flex items-center gap-2 border-b border-white/10 px-3 py-2 text-sm">
+        <Link
+          href="/?tab=codebase"
+          className="inline-flex items-center gap-1 rounded px-2 py-1 text-gray-300 hover:bg-white/10 hover:text-white"
+        >
+          <ArrowLeft size={14} /> Projects
+        </Link>
+        <span className="text-gray-600">/</span>
+        <span className="truncate font-medium text-white">{project.name}</span>
+        <span className="ml-auto hidden text-xs text-gray-500 sm:inline">
+          Anyone with a file&apos;s link can view it
+        </span>
+      </div>
+
+      <div className="flex h-[calc(100vh-18rem)] min-h-[28rem]">
       {drawerOpen ? (
         <div
           className="fixed inset-0 z-30 bg-black/60 md:hidden"
@@ -233,7 +255,7 @@ const CodebaseWorkspace: React.FC<WorkspaceProps> = ({ tree, folders, initialFil
         }`}
       >
         <CodebaseExplorer
-          tree={tree}
+          root={root}
           folders={folders}
           selectedSlug={file?.slug ?? null}
           onOpen={openFile}
@@ -308,6 +330,7 @@ const CodebaseWorkspace: React.FC<WorkspaceProps> = ({ tree, folders, initialFil
           </div>
         </div>
       ) : null}
+      </div>
     </div>
   );
 };
