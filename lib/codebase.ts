@@ -8,7 +8,7 @@
 //      here, it lives in the Snippets tab.
 
 import type { SupportedLanguage } from "@/constant/languages";
-import { byName, MAX_FOLDER_DEPTH, type FolderNode } from "@/lib/folders";
+import { byName, MAX_FOLDER_DEPTH, type FolderNode } from "./folders";
 
 /** What a snippet row looks like once it is in the tree: no `code`, ever. */
 export interface CodebaseFile {
@@ -105,17 +105,10 @@ export function languageForName(name: string): SupportedLanguage {
 }
 
 /**
- * Folders become the skeleton, files hang off their folder. Root = folders with
- * `parent_id === null` only, so unfiled files are deliberately left out.
- *
- * Folders whose parent is missing (another user's row, or a half-deleted
- * subtree) are dropped rather than promoted to roots, and the attach loop is
- * bounded by MAX_FOLDER_DEPTH so bad data cannot spin here.
+ * Every folder as a node, children linked by `parent_id`. Folders whose parent
+ * is missing (another user's row, or a half-deleted subtree) stay detached.
  */
-export function buildTree(
-  folders: readonly FolderNode[],
-  files: readonly CodebaseFile[]
-): CodebaseNode[] {
+function linkFolders(folders: readonly FolderNode[]): Map<string, CodebaseNode> {
   const nodes = new Map<string, CodebaseNode>();
 
   for (const folder of folders) {
@@ -128,59 +121,153 @@ export function buildTree(
     });
   }
 
-  const roots: CodebaseNode[] = [];
-
   for (const folder of folders) {
     const node = nodes.get(folder.id);
-    if (!node) {
+    if (!node || folder.parent_id === null) {
       continue;
     }
-
-    if (folder.parent_id === null) {
-      roots.push(node);
-      continue;
-    }
-
-    const parent = nodes.get(folder.parent_id);
-    if (!parent) {
-      continue; // orphan: never a root, never a child
-    }
-
-    parent.children.push(node);
+    // Nothing links a detached node, so an orphan never becomes a root.
+    nodes.get(folder.parent_id)?.children.push(node);
   }
 
-  // Anything not reachable from a root inside MAX_FOLDER_DEPTH is unusable.
-  const reachable = new Set<string>();
-  const walk = (list: readonly CodebaseNode[], depth: number) => {
-    if (depth > MAX_FOLDER_DEPTH) {
-      return;
-    }
-    for (const node of list) {
-      reachable.add(node.id);
-      walk(node.children, depth + 1);
-    }
-  };
-  walk(roots, 0);
+  return nodes;
+}
 
-  const filedFiles = files.filter(
-    (file) => file.folder_id !== null && reachable.has(file.folder_id)
-  );
-
-  for (const file of filedFiles) {
+/** Files hang off the folder they are filed in; unfiled ones hang off nothing. */
+function attachFiles(
+  nodes: Map<string, CodebaseNode>,
+  files: readonly CodebaseFile[]
+): void {
+  for (const file of files) {
     if (file.folder_id) {
       nodes.get(file.folder_id)?.files.push(file);
     }
   }
+}
 
-  const sortNode = (node: CodebaseNode) => {
-    node.children.sort((a, b) => byName(a.name, b.name));
-    node.files.sort((a, b) => byName(a.title, b.title));
-    node.children.forEach(sortNode);
+/** Folders first, then files, each sorted case-insensitively. */
+function sortTree(node: CodebaseNode): void {
+  node.children.sort((a, b) => byName(a.name, b.name));
+  node.files.sort((a, b) => byName(a.title, b.title));
+  node.children.forEach(sortTree);
+}
+
+/** Ids of `node` and everything below it, bounded by MAX_FOLDER_DEPTH. */
+function subtreeIds(node: CodebaseNode): string[] {
+  const ids: string[] = [];
+  const walk = (current: CodebaseNode, depth: number) => {
+    ids.push(current.id);
+    if (depth >= MAX_FOLDER_DEPTH) {
+      return;
+    }
+    current.children.forEach((child) => walk(child, depth + 1));
   };
-  roots.sort((a, b) => byName(a.name, b.name));
-  roots.forEach(sortNode);
+  walk(node, 0);
+  return ids;
+}
 
-  return roots;
+/**
+ * One project as a single root node: the project folder itself, with its own
+ * files on `node.files` and its subfolders on `node.children`. `null` when the
+ * id is not one of this user's root folders — a foreign or deleted project is
+ * indistinguishable from a missing one.
+ *
+ * Root-level files are included here on purpose: inside a project a file may
+ * sit next to its folders. (Outside a project, i.e. in the project list, there
+ * are folders only.)
+ */
+export function projectTree(
+  folders: readonly FolderNode[],
+  files: readonly CodebaseFile[],
+  projectId: string
+): CodebaseNode | null {
+  const nodes = linkFolders(folders);
+  const root = nodes.get(projectId);
+
+  if (!root || root.parent_id !== null) {
+    return null;
+  }
+
+  attachFiles(nodes, files);
+
+  // Drop anything attached under a detached folder (unreachable from the root).
+  const reachable = new Set<string>();
+  const mark = (node: CodebaseNode, depth: number) => {
+    reachable.add(node.id);
+    if (depth >= MAX_FOLDER_DEPTH) {
+      node.children = [];
+      node.files = [];
+      return;
+    }
+    node.children.forEach((child) => mark(child, depth + 1));
+  };
+  mark(root, 0);
+
+  const prune = (node: CodebaseNode) => {
+    node.children = node.children.filter((child) => reachable.has(child.id));
+    node.files = node.files.filter(
+      (file) => file.folder_id !== null && reachable.has(file.folder_id)
+    );
+    node.children.forEach(prune);
+  };
+  prune(root);
+  sortTree(root);
+
+  return root;
+}
+
+export interface ProjectSummary {
+  id: string;
+  name: string;
+  /** Files anywhere inside the project. */
+  files: number;
+  /** Subfolders inside the project; the project itself is not counted. */
+  folders: number;
+}
+
+/** The project list: every root folder with its recursive totals. */
+export function listProjects(
+  folders: readonly FolderNode[],
+  files: readonly CodebaseFile[]
+): ProjectSummary[] {
+  const nodes = linkFolders(folders);
+  attachFiles(nodes, files);
+
+  const roots: CodebaseNode[] = [];
+  for (const folder of folders) {
+    if (folder.parent_id !== null) {
+      continue;
+    }
+    const node = nodes.get(folder.id);
+    if (node) {
+      roots.push(node);
+    }
+  }
+
+  return roots
+    .map((root) => {
+      const ids = new Set(subtreeIds(root));
+      const fileCount = files.filter(
+        (file) => file.folder_id !== null && ids.has(file.folder_id)
+      ).length;
+
+      return {
+        id: root.id,
+        name: root.name,
+        files: fileCount,
+        folders: ids.size - 1,
+      };
+    })
+    .sort((a, b) => byName(a.name, b.name));
+}
+
+/** The project a file belongs to, or null when it is unfiled. */
+export function projectOfFile(
+  folders: readonly FolderNode[],
+  file: Pick<CodebaseFile, "folder_id">
+): string | null {
+  const chain = pathTo(folders, file.folder_id);
+  return chain.length > 0 ? chain[0].id : null;
 }
 
 /** Ancestors of `folderId`, root first, ending with the folder itself. */
