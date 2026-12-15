@@ -49,6 +49,13 @@ Newest first inside each section. The maintenance rules live in `AGENTS.md` Rule
 
 ## Resolved
 
+### 2026-12-14 — Opening a file in a project threw you back to the project list on the next refresh
+- **Symptom:** click a file → it opens in the editor, but after Save (or any tree change) the workspace vanished and the project list came back; the URL had lost `project`.
+- **Cause:** `CodebaseWorkspace.load()` called `history.replaceState(null, '', '/?tab=codebase&file=' + slug)`, dropping the project id. Next keeps router state in step with `replaceState`, so the following `router.refresh()` re-rendered the page **from that URL** — no `project` → `ProjectList`.
+- **Fix:** build the URL with `project=${project.id}&file=${slug}`. Also open a freshly created file, and settle the inline name input once (a `settled` ref in the new `NameInput`) because Enter + the blur it causes submitted twice.
+- **Verified:** `tsc` 0, `lint` 0, `build` 0. Signed-in click-through not run here — needs the user's browser.
+- **Where:** `components/CodebaseWorkspace.tsx`, `components/CodebaseExplorer.tsx`, commit `ddf32d2`.
+
 ### 2026-12-14 — `npm run build` failed on `/_not-found`: "useSearchParams() should be wrapped in a suspense boundary"
 - **Symptom:** `Error occurred prerendering page "_not-found"` / `useSearchParams() should be wrapped in a suspense boundary at page "/404"`, build exit 1.
 - **Cause:** adding `useSearchParams()` to `components/NavBar.tsx` (to highlight the Browse pill on `?tab=codebase`) put a client hook that forces CSR bailout inside the **root layout**, which the otherwise static `/_not-found` page also renders.
