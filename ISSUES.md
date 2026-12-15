@@ -49,6 +49,13 @@ Newest first inside each section. The maintenance rules live in `AGENTS.md` Rule
 
 ## Resolved
 
+### 2026-12-14 — The editor pane showed the file name but no code
+- **Symptom:** on `/?tab=codebase&project=…&file=<slug>` (and after clicking a file) the pane header showed `index.js` + Save, but the code area was blank with no way to type.
+- **Cause:** `h-[calc(100vh-18rem)]` and Monaco's `height="calc(100vh-18rem)"` are **invalid CSS** — `calc()` needs whitespace around `-`. Tailwind emits an arbitrary value verbatim, so the class produced a dropped declaration: the workspace row had no height and the editor collapsed to 0px.
+- **Fix:** inline `style={{ height: 'calc(100vh - 18rem)' }}` on the workspace row, `height="calc(100vh - 26rem)"` for Monaco (26 = row + project bar + pane header + Monaco's title bar).
+- **Verified:** `tsc` 0, `lint` 0, `build` 0; the emitted CSS now carries a valid `calc()`. Visual check pending — no signed-in browser here. Same invalid pattern still sits in `app/loading.tsx`, `app/snippets/edit/[id]/loading.tsx` and its `not-found.tsx` (pre-existing, loaders only).
+- **Where:** `components/CodebaseWorkspace.tsx`, `components/CodebasePane.tsx`, commit `4f46819`.
+
 ### 2026-12-14 — Opening a file in a project threw you back to the project list on the next refresh
 - **Symptom:** click a file → it opens in the editor, but after Save (or any tree change) the workspace vanished and the project list came back; the URL had lost `project`.
 - **Cause:** `CodebaseWorkspace.load()` called `history.replaceState(null, '', '/?tab=codebase&file=' + slug)`, dropping the project id. Next keeps router state in step with `replaceState`, so the following `router.refresh()` re-rendered the page **from that URL** — no `project` → `ProjectList`.

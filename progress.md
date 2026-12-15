@@ -43,10 +43,12 @@ where a file may now sit at the project root. No schema change. `tsc` 0, `lint` 
 proved with a throwaway node script (15/15), signed-out URLs still redirect to sign-in. Sharing note added to
 the project list, the workspace header and `README.md` (anyone with a file's link can view it).
 
-**Bug fixed after the first signed-in try:** opening a file used to drop `project` from the URL, so the next
-`router.refresh()` (Save, rename, create) kicked the user back to the project list. `replaceState` now keeps
-`project`, a newly created file opens straight away, and the inline name input submits once. Commit
-`ddf32d2` on `feat/projects`; dev server restarted on `:3000`.
+**Two bugs fixed after the first signed-in tries** (both on `feat/projects`, dev server restarted on `:3000`):
+`ddf32d2` — opening a file dropped `project` from the URL, so the next refresh kicked the user back to the
+project list; `replaceState` now keeps `project`, a new file opens straight away, the inline name submits
+once. `4f46819` — `calc(100vh-18rem)` (Tailwind arbitrary value *and* Monaco `height`) is invalid CSS, so the
+workspace row lost its height and Monaco collapsed to 0 px: the file name showed, no code. Now an inline
+style with real spaces and `calc(100vh - 26rem)` for the editor.
 
 **Still open:** `0003` (`plaintext`) has **not** been applied — the enum still has 20 values, so a file with
 an unknown extension (e.g. `notes.txt`) still fails. Needs "approve migrate 0003".
