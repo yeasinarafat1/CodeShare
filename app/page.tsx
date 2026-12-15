@@ -1,21 +1,25 @@
 // app/page.tsx (Server Component) — Home: the file list and the codebase.
 import React from 'react';
 import Link from 'next/link';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, FolderOpen } from 'lucide-react';
 import { auth } from '@clerk/nextjs/server';
 
 import HomeTabs from '@/components/HomeTabs';
+import SearchBox from '@/components/SearchBox';
 import SnipetCard from '@/components/SnipetCard';
 import CodebaseWorkspace from '@/components/CodebaseWorkspace';
 import ProjectList from '@/components/ProjectList';
+import ShareButton from '@/components/ShareButton';
 import { listFolders } from '@/lib/actions/folders';
 import {
   getAllSnippets,
   getSavedSnippetsWithDetails,
   getSnippetForEdit,
   listSnippetTree,
+  searchFolders,
+  searchSnippets,
 } from '@/lib/actions/snipets';
-import { listProjects, projectOfFile, projectTree, toOpenFile } from '@/lib/codebase';
+import { listProjects, pathTo, projectOfFile, projectTree, toOpenFile } from '@/lib/codebase';
 
 // Session-scoped page: never prerender it against a missing session.
 export const dynamic = 'force-dynamic';
@@ -23,7 +27,7 @@ export const dynamic = 'force-dynamic';
 export const metadata = { title: 'CodeShare' };
 
 interface PageProps {
-  searchParams: Promise<{ tab?: string; file?: string; project?: string }>;
+  searchParams: Promise<{ tab?: string; file?: string; project?: string; q?: string }>;
 }
 
 // Same shapes the actions use: both values from the URL are validated before
@@ -37,8 +41,21 @@ const HomePage = async ({ searchParams }: PageProps) => {
   // anything is fetched.
   await auth.protect();
 
-  const { tab, file, project } = await searchParams;
+  const { tab, file, project, q } = await searchParams;
   const activeTab = tab === 'codebase' ? 'codebase' : 'snippets';
+  const query = (q ?? '').trim();
+
+  // A query takes over the body of whichever tab is active; the tab links drop
+  // it, so one click returns to the normal view.
+  if (query.length > 0) {
+    return (
+      <div className="max-w-7xl mx-auto px-4 py-10">
+        <PageHeader tab={activeTab} initialQuery={query} />
+        <HomeTabs active={activeTab} />
+        <SearchResults q={query} />
+      </div>
+    );
+  }
 
   // The codebase view rewrites its own chrome: inside a project the hero and
   // the page padding are what the editor needs, so they are dropped there.
@@ -48,21 +65,110 @@ const HomePage = async ({ searchParams }: PageProps) => {
 
   return (
     <div className="max-w-7xl mx-auto px-4 py-10">
-      <PageHeader />
+      <PageHeader tab="snippets" />
       <HomeTabs active="snippets" />
       <SnippetsTab />
     </div>
   );
 };
 
-const PageHeader = () => (
+const PageHeader = ({
+  tab,
+  initialQuery,
+}: {
+  tab: 'snippets' | 'codebase';
+  initialQuery?: string;
+}) => (
   <header className="mb-8">
     <h1 className="text-4xl md:text-5xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-blue-400 via-purple-400 to-pink-400">
       Where your ideas take shape.
     </h1>
-    <p className="text-gray-400 mt-3">Loose snippets, saved snippets, and your projects.</p>
+    <div className="mt-3 flex flex-wrap items-center justify-between gap-4">
+      <p className="text-gray-400">Loose snippets, saved snippets, and your projects.</p>
+      <SearchBox initialQuery={initialQuery ?? ''} tab={tab} />
+    </div>
   </header>
 );
+
+/** One box, everything the user owns: snippets by title or code, folders by name. */
+const SearchResults = async ({ q }: { q: string }) => {
+  if (q.length < 2) {
+    return (
+      <p className="text-gray-400">Type at least two characters to search.</p>
+    );
+  }
+
+  const [snippetsResult, foldersResult, allFoldersResult] = await Promise.all([
+    searchSnippets(q),
+    searchFolders(q),
+    listFolders(),
+  ]);
+
+  const snippets = snippetsResult.success && snippetsResult.data ? snippetsResult.data : [];
+  const folders = foldersResult.success && foldersResult.data ? foldersResult.data : [];
+  const allFolders = allFoldersResult.success && allFoldersResult.data ? allFoldersResult.data : [];
+
+  const folderHits = folders.map((folder) => {
+    const chain = pathTo(allFolders, folder.id);
+    const project = chain[0];
+    return {
+      id: folder.id,
+      label: chain.map((part) => part.name).join(' / '),
+      href: project ? `/?tab=codebase&project=${project.id}` : '/?tab=codebase',
+    };
+  });
+
+  const empty = folderHits.length === 0 && snippets.length === 0;
+
+  return (
+    <div className="space-y-10">
+      <p className="text-sm text-gray-400">
+        Results for <span className="font-semibold text-white">“{q}”</span> —{' '}
+        {folderHits.length} {folderHits.length === 1 ? 'folder' : 'folders'}, {snippets.length}{' '}
+        {snippets.length === 1 ? 'snippet' : 'snippets'}.
+      </p>
+
+      {empty ? (
+        <div className="rounded-2xl border border-dashed border-white/10 bg-white/5 px-6 py-12 text-center">
+          <p className="text-gray-300 font-medium">Nothing matches “{q}”.</p>
+          <p className="text-gray-500 text-sm mt-1">
+            Try a file name, part of a title, a folder name, or a line of code.
+          </p>
+        </div>
+      ) : null}
+
+      {folderHits.length > 0 ? (
+        <section>
+          <h2 className="text-xl font-semibold text-white mb-4">Folders &amp; projects</h2>
+          <ul className="space-y-2">
+            {folderHits.map((hit) => (
+              <li key={hit.id}>
+                <Link
+                  href={hit.href}
+                  className="flex items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-4 py-2.5 text-sm text-gray-200 transition-colors hover:border-blue-500/30 hover:bg-white/10"
+                >
+                  <FolderOpen size={16} className="shrink-0 text-blue-400" />
+                  <span className="truncate">{hit.label}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {snippets.length > 0 ? (
+        <section>
+          <h2 className="text-xl font-semibold text-white mb-4">Snippets</h2>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {snippets.map((snippet) => (
+              <SnipetCard key={snippet.id} snippet={snippet} showActions />
+            ))}
+          </div>
+        </section>
+      ) : null}
+    </div>
+  );
+};
 
 /** Files with no folder, plus everything the user saved. */
 const SnippetsTab = async () => {
@@ -146,7 +252,7 @@ const CodebaseView = async ({ project, slug }: { project?: string; slug?: string
     // at all: same list, one neutral line of text.
     return (
       <div className="max-w-7xl mx-auto px-4 py-10">
-        <PageHeader />
+        <PageHeader tab="codebase" />
         <HomeTabs active="codebase" />
         <ProjectList
           projects={projects}
@@ -177,9 +283,13 @@ const CodebaseView = async ({ project, slug }: { project?: string; slug?: string
         </Link>
         <span className="truncate text-sm font-semibold text-white">{tree.name}</span>
         <HomeTabs active="codebase" compact />
-        <span className="ml-auto hidden text-xs text-gray-500 sm:inline">
-          Anyone with a file&apos;s link can view it
-        </span>
+        <div className="ml-auto flex items-center gap-3">
+          <SearchBox tab="codebase" compact />
+          <ShareButton projectId={tree.id} projectName={tree.name} />
+          <span className="hidden text-xs text-gray-500 lg:inline">
+            Anyone with a file&apos;s link can view it
+          </span>
+        </div>
       </div>
 
       <CodebaseWorkspace

@@ -7,7 +7,6 @@ import React from 'react';
 import {
   ChevronDown,
   ChevronRight,
-  FileCode,
   FilePlus2,
   Folder,
   FolderOpen,
@@ -18,8 +17,18 @@ import {
   Trash2,
 } from 'lucide-react';
 
+import { Check, Link2, Unlink } from 'lucide-react';
+
 import { LANGUAGE_SNIPPETS } from '@/constant';
-import { createFolder, deleteFolderWithFiles, renameFolder } from '@/lib/actions/folders';
+import {
+  createFolder,
+  createFolderShare,
+  deleteFolderWithFiles,
+  getFolderShare,
+  renameFolder,
+  revokeFolderShare,
+} from '@/lib/actions/folders';
+import { absoluteUrl, copyText } from '@/lib/clipboard';
 import { createSnippet, deleteSnippet, updateSnippet } from '@/lib/actions/snipets';
 import {
   hasSibling,
@@ -31,6 +40,7 @@ import {
 } from '@/lib/codebase';
 import { MAX_FOLDER_DEPTH, type FolderNode } from '@/lib/folders';
 import RowMenu, { type MenuAnchor, type MenuItem } from '@/components/RowMenu';
+import LanguageIcon from '@/components/LanguageIcon';
 
 interface ExplorerProps {
   /** The open project: its own files and subfolders are the tree root. */
@@ -74,6 +84,9 @@ const CodebaseExplorer: React.FC<ExplorerProps> = ({
   const [menu, setMenu] = React.useState<{ anchor: MenuAnchor; target: Target } | null>(null);
   const [pendingDelete, setPendingDelete] = React.useState<Target | null>(null);
   const [error, setError] = React.useState<string | null>(null);
+  const [notice, setNotice] = React.useState<string | null>(null);
+  // undefined = not fetched yet, null = not shared, string = live token.
+  const [menuToken, setMenuToken] = React.useState<string | null | undefined>(undefined);
   const [working, setWorking] = React.useState(false);
 
   // Ancestors of the open file, so a deep link shows its own path.
@@ -229,11 +242,29 @@ const CodebaseExplorer: React.FC<ExplorerProps> = ({
     }
   };
 
+  const probeShare = (target: Target) => {
+    if (target.kind !== 'folder') {
+      return;
+    }
+    setMenuToken(undefined);
+    void getFolderShare(target.node.id).then((result) => {
+      if (result.success) {
+        setMenuToken(result.data.token);
+      }
+    });
+  };
+
+  const flash = (message: string) => {
+    setNotice(message);
+    setTimeout(() => setNotice((current) => (current === message ? null : current)), 3000);
+  };
+
   /** Right-click: anchor to the pointer. */
   const openMenuAtPointer = (event: React.MouseEvent, target: Target) => {
     event.preventDefault();
     event.stopPropagation();
     setMenu({ anchor: { x: event.clientX, y: event.clientY }, target });
+    probeShare(target);
   };
 
   /** The `…` button: anchor to the button itself, not the click point. */
@@ -241,6 +272,39 @@ const CodebaseExplorer: React.FC<ExplorerProps> = ({
     event.preventDefault();
     event.stopPropagation();
     setMenu({ anchor: event.currentTarget.getBoundingClientRect(), target });
+    probeShare(target);
+  };
+
+  const shareFolder = async (folderId: string) => {
+    setError(null);
+    const result = await createFolderShare(folderId);
+    if (!result.success) {
+      setError(result.error);
+      return;
+    }
+    setMenuToken(result.data.token);
+    const url = absoluteUrl(`/share/${result.data.token}`);
+    if (await copyText(url)) {
+      flash('Share link copied to clipboard');
+    }
+  };
+
+  const revokeFolder = async (folderId: string) => {
+    setError(null);
+    const result = await revokeFolderShare(folderId);
+    if (!result.success) {
+      setError(result.error);
+      return;
+    }
+    setMenuToken(null);
+    flash('Share link revoked');
+  };
+
+  const shareFile = async (slug: string) => {
+    const url = absoluteUrl(`/snippets/${slug}`);
+    if (await copyText(url)) {
+      flash('Public link copied to clipboard');
+    }
   };
 
   const startRename = (target: Target) => {
@@ -351,7 +415,7 @@ const CodebaseExplorer: React.FC<ExplorerProps> = ({
                         className="flex min-w-0 flex-1 items-center gap-1.5 py-1.5"
                         style={{ paddingLeft: (depth + 1) * 14 + 24 }}
                       >
-                        <FileCode size={14} className="shrink-0 opacity-70" />
+                        <LanguageIcon language={file.language} size={15} />
                         <span className="truncate">{file.title}</span>
                       </button>
                       <button
@@ -453,6 +517,21 @@ const CodebaseExplorer: React.FC<ExplorerProps> = ({
           },
         },
         {
+          label: menuToken ? 'Copy share link' : 'Share',
+          icon: <Link2 size={14} />,
+          onClick: () => void shareFolder(target.node.id),
+        },
+        ...(menuToken
+          ? [
+              {
+                label: 'Revoke link',
+                icon: <Unlink size={14} />,
+                danger: true,
+                onClick: () => void revokeFolder(target.node.id),
+              },
+            ]
+          : []),
+        {
           label: 'Rename',
           icon: <Pencil size={14} />,
           onClick: () => startRename(target),
@@ -468,6 +547,11 @@ const CodebaseExplorer: React.FC<ExplorerProps> = ({
 
     return [
       {
+        label: 'Share',
+        icon: <Link2 size={14} />,
+        onClick: () => void shareFile(target.file.slug),
+      },
+      {
         label: 'Rename',
         icon: <Pencil size={14} />,
         onClick: () => startRename(target),
@@ -479,9 +563,9 @@ const CodebaseExplorer: React.FC<ExplorerProps> = ({
         onClick: () => setPendingDelete(target),
       },
     ];
-    // atDepthLimit is derived from `folders`, so it is covered by that dep.
+    // atDepthLimit/probe state derive from `folders` and `menuToken`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [menu, folders]);
+  }, [menu, folders, menuToken]);
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -553,7 +637,7 @@ const CodebaseExplorer: React.FC<ExplorerProps> = ({
                   onClick={() => onOpen(file.slug)}
                   className="flex min-w-0 flex-1 items-center gap-1.5 py-1.5 pl-6"
                 >
-                  <FileCode size={14} className="shrink-0 opacity-70" />
+                  <LanguageIcon language={file.language} size={15} />
                   <span className="truncate">{file.title}</span>
                 </button>
                 <button
@@ -592,6 +676,11 @@ const CodebaseExplorer: React.FC<ExplorerProps> = ({
           renderNodes(root.children, 0)
         )}
 
+        {notice ? (
+          <p className="flex items-center gap-1 px-2 py-2 text-xs text-green-300">
+            <Check size={12} /> {notice}
+          </p>
+        ) : null}
         {error ? <p className="px-2 py-2 text-xs text-red-300">{error}</p> : null}
       </div>
 
