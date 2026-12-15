@@ -1,65 +1,77 @@
 # Pull request
 
-Base `main` ← head `feat/nested-folders`. Compare page (opens with the form prefilled):
+Base `main` ← head `feat/shared-vscode-view`. Compare page (opens the form prefilled):
 
-https://github.com/yeasinarafat1/CodeShare/compare/main...feat/nested-folders?expand=1
-
-Prefer stacked review? Then push `fix/security-hardening` first:
-
-- PR 1: `main` ← `fix/security-hardening` — https://github.com/yeasinarafat1/CodeShare/compare/main...fix/security-hardening?expand=1
-- PR 2: `fix/security-hardening` ← `feat/nested-folders` — https://github.com/yeasinarafat1/CodeShare/compare/fix/security-hardening...feat/nested-folders?expand=1
+https://github.com/yeasinarafat1/CodeShare/compare/main...feat/shared-vscode-view?expand=1
 
 ---
 
 ## Title
 
-`feat: nested snippet folders, plus the security/dependency hardening underneath`
+`feat: Codebase projects — resource-based Clerk auth, VS Code tree + editor, read-only share links, universal search`
 
 ## Body
 
 ### Summary
 
-Three stacked pieces of work, 15 commits:
+Everything built on top of `main` in one branch (50 commits), in the order it was done:
 
-1. **Security + bug hardening** (`84e7e72`, `3e7c33f`) — every Server Action now calls `auth()` itself,
-   filters ownership inside the database query, and validates input through `parseSnippetInput` (unknown
-   keys rejected). No user ID ever comes from the client. Also: dead `/explore` CTAs removed, navbar
-   highlight fixed, unsave wording corrected, one language list in `constant/languages.ts`, duplicate
-   `saved_snippets` rows made impossible, `auth()` kept outside `try/catch` so `next build` stops logging
-   a bogus dynamic-usage stack.
-2. **Dependency + docs pass** (`c4cc0a1` … `f60284c`) — Next 16.5.1, React 19.3.1, `@clerk/nextjs` 7.15.0,
-   `lucide-react` 1.91.0, `eslint` 10.17.0, `dotenv` 18.0.10 (this is what made `drizzle.config.ts` read
-   `.env.local` at all). npm as the only package manager. README corrected against the code.
-   `typescript` stays 5.9.3 and `@types/node` stays 22.20.8 deliberately (peer and runtime bounds).
-3. **Nested folders** (`5a66080`, `2ccda9e`) — new `folders` table + `snippets.folder_id`, composite
-   `(…, user_id)` foreign keys `ON DELETE RESTRICT` so the database itself blocks cross-user filing and
-   deleting a non-empty folder; names unique per parent ignoring case via a generated `name_key`;
-   `/snippets` becomes "My Library", new `/folders/[id]` with recursive-CTE breadcrumbs, depth cap 10,
-   move picker, two-step delete. Public shared reads stay folder-free (`PublicSnippet`).
-4. **Docs** (`737ee1d`) — new `ISSUES.md` (running log of real problems and fixes), `AGENTS.md` Rule 3
-   that keeps it current, and `task/` plans/results.
+1. **Clerk resource-based auth** — `createRouteMatcher` is gone (deprecated by Clerk). `proxy.ts` is a bare
+   `clerkMiddleware()`; each protected page calls `await auth.protect()` itself, Server Actions already call
+   `auth()` themselves. `<ClerkProvider telemetry={false}>`.
+2. **Home gets two tabs** — `?tab=snippets` (unfiled snippets + saved) and `?tab=codebase`.
+3. **Codebase = projects → workspace** — a project is a top-level folder. `/?tab=codebase` lists projects
+   (counts, inline rename, **delete after typing the project name**, New project tile);
+   `?project=<uuid>` opens a VS Code-style explorer + Monaco editor for that project (`?file=<slug>` opens a
+   file). Tree loads without file contents; code is read per file through an owner-scoped action.
+4. **Files carry languages from their extension** — 14 new languages (`lua, dart, scala, r, perl, clojure,
+   elixir, fsharp, xml, scss, less, powershell, dockerfile, graphql`) plus `plaintext` for unknown
+   extensions, `Dockerfile`/`Containerfile` by whole name, `.mdx` → markdown. Language logos in the tree,
+   pane and cards (`public/asset/icon`, svgrepo SVGs with brand colours, monogram fallback for c, dart, r,
+   elixir, plaintext).
+5. **Editing in the Codebase tab** — inline new file/folder, inline rename (also on double-click), right-click
+   and `…` menus, per-folder case-insensitive unique names, **folder delete removes the whole subtree** behind
+   a counted confirmation, Save + Ctrl/Cmd+S, unsaved-changes guard, mobile drawer.
+6. **Sharing** — a file's `…` → Share copies its public `/snippets/<slug>` link. A folder gets a random
+   `share_token`; Share copies `/share/<token>`. That page is a **read-only Codebase view** (same tree +
+   Monaco, no Save, no menus, no write components imported) — code is read per file through a token-scoped
+   action that only answers for slugs inside the shared subtree. Revoke clears the token and the link 404s.
+7. **Universal search** — `/?q=…`, debounced box in the home header and project bar: snippets by title or
+   code, folders by name, owner-scoped, wildcards escaped.
+8. **Routes replaced** — `/snippets` and `/folders/<id>` are `permanentRedirect` stubs to `/?tab=codebase`;
+   `LibraryList` deleted. `/snippets/<slug>` (public) and `/snippets/edit/<slug>` are unchanged.
+
+### Migrations (all applied to the database)
+
+| file | what |
+|---|---|
+| `0003_sticky_glorian.sql` | `ALTER TYPE language ADD VALUE 'plaintext'` |
+| `0004_clean_gunslinger.sql` | 14 `ALTER TYPE language ADD VALUE …` |
+| `0005_elite_thena.sql` | `folders.share_token varchar(64)` + `folders_share_token_unique` |
+
+`drizzle.__drizzle_migrations` has 11 rows; enum `language` has 35 values.
+
+### Security notes
+
+- Every action calls `auth()` itself, scopes by `user_id` in the query, and validates input (allow-listed
+  fields, UUID/slug patterns). No user id is taken from the client.
+- `readSharedFile(token, slug)` is the only client-callable public read: token shape validated, subtree
+  membership enforced, same "File not found" for a bad token and an out-of-subtree slug. It returns only
+  `{ title, language, code }`.
+- `/share/<token>` is public, `noindex`, and shows no owner, id or email.
 
 ### Verification
 
-- `npx tsc --noEmit` exit 0 · `npm run lint` 0 problems · `npm run build` exit 0, route table includes
-  `/folders/[id]`.
-- Migrations rehearsed on a throwaway Neon branch first, then applied to **production**: baseline
-  `0000` history row (hash `c38ebb08…68a2`, `created_at 1797174953085`), then
-  `0001_saved_snippets_unique` + `0002_folders`. `snippets` stayed at 34 rows, `saved_snippets` at 0;
-  a second `migrate` was a no-op. Both migrations are additive only — no `DROP`, no type change.
-- Browser walk on the branch: 3-level tree, breadcrumbs, case-only duplicate refused inline, move in/out,
-  rename, non-empty delete refused then confirmed, snippet survives as Unfiled.
-- Signed-out: old `/snippets/<slug>` links still render and their HTML contains no folder data;
-  protected routes redirect to `/sign-in`.
+- `npx tsc --noEmit`, `npm run lint`, `npm run build` — all pass.
+- Signed-out `curl`: `/?tab=…`, `/?q=…`, `/?project=…`, `/snippets`, `/folders/<id>` redirect to sign-in;
+  `/snippets/<slug>` still public; `/share/<unknown-token>` renders the 404 boundary (HTTP 200 with the 404
+  body — the Navbar `Suspense` flushes the status first, see `ISSUES.md`); with a live token the share page
+  shows names only until a file is opened.
+- Tree/language helpers checked with throwaway node scripts (15/15 and 27/27 assertions).
+- **Not yet verified:** the full signed-in browser walk (create/edit/save/rename/delete, share/revoke,
+  search). All migrations are applied, so nothing is blocked.
 
-### Deploy notes
+### Docs
 
-- The database migrations are **already applied to production**; a deploy of this branch therefore needs
-  no migration step. Rolling the app back to `main` is safe — that code simply ignores `folder_id`.
-- No new environment variables.
-
-### Known follow-ups (tracked in `ISSUES.md`)
-
-`turbopack.root` warning from a stray `package-lock.json` outside the repo, 18 `npm audit` advisories
-(1 critical, untriaged on purpose), Clerk's `createRouteMatcher` deprecation in `proxy.ts`, and the folder
-depth cap being verified by reading code rather than clicking to it.
+`progress.md`, `ISSUES.md` (10+ real traps with causes and fixes), `task/prompt4.md` … `task/prompt10.md`
+(one plan + Result per task), `README.md` (features, security model, sharing & visibility).
