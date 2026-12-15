@@ -1,7 +1,7 @@
 "use server";
 
 import { auth } from "@clerk/nextjs/server";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 
 import { db } from "@/db/drizzle";
@@ -36,6 +36,31 @@ const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const NOT_EMPTY = "This folder is not empty — move or delete what is inside it first.";
+
+/** A folder may not take a name a sibling snippet already uses (case-insensitive). */
+async function snippetNameClash(
+  userId: string,
+  parentId: string | null,
+  name: string
+): Promise<boolean> {
+  const key = name.trim().toLowerCase();
+  const inFolder =
+    parentId === null ? isNull(snippets.folder_id) : eq(snippets.folder_id, parentId);
+
+  const [clash] = await db
+    .select({ id: snippets.id })
+    .from(snippets)
+    .where(
+      and(
+        eq(snippets.user_id, userId),
+        inFolder,
+        sql`lower(btrim(${snippets.title})) = ${key}`
+      )
+    )
+    .limit(1);
+
+  return Boolean(clash);
+}
 
 function isUuid(value: unknown): value is string {
   return typeof value === "string" && UUID_PATTERN.test(value);
@@ -303,6 +328,15 @@ export async function createFolder(input: unknown): Promise<ActionResult<FolderN
       };
     }
 
+    // The inverse of the snippet-side check: a folder may not take a name a
+    // sibling file already uses, so the namespace stays unique both ways.
+    if (await snippetNameClash(userId, parentId, parsedName.name)) {
+      return {
+        success: false,
+        error: `A file named "${parsedName.name}" already exists here.`,
+      };
+    }
+
     const [created] = await db
       .insert(folders)
       .values({
@@ -345,6 +379,26 @@ export async function renameFolder(
     const parsedName = parseFolderName(name);
     if (!parsedName.ok) {
       return { success: false, error: parsedName.error };
+    }
+
+    const [folder] = await db
+      .select({ id: folders.id, parent_id: folders.parent_id, name: folders.name })
+      .from(folders)
+      .where(and(eq(folders.id, id), eq(folders.user_id, userId)))
+      .limit(1);
+
+    if (!folder) {
+      return { success: false, error: "Folder not found" };
+    }
+
+    if (
+      folder.name.toLowerCase() !== parsedName.name.toLowerCase() &&
+      (await snippetNameClash(userId, folder.parent_id, parsedName.name))
+    ) {
+      return {
+        success: false,
+        error: `A file named "${parsedName.name}" already exists here.`,
+      };
     }
 
     const [updated] = await db
@@ -619,18 +673,41 @@ export async function createFolderShare(
       return { success: true, data: { token: folder.share_token } };
     }
 
+    // Write only when no token is stored: two concurrent Share requests then
+    // converge on one URL instead of the second replacing the first.
     const [updated] = await db
       .update(folders)
       .set({ share_token: newShareToken() })
-      .where(and(eq(folders.id, id), eq(folders.user_id, userId)))
+      .where(
+        and(
+          eq(folders.id, id),
+          eq(folders.user_id, userId),
+          isNull(folders.share_token)
+        )
+      )
       .returning({ share_token: folders.share_token });
 
-    if (!updated?.share_token) {
-      return { success: false, error: "Folder not found" };
+    if (updated?.share_token) {
+      revalidateFolderViews();
+      return { success: true, data: { token: updated.share_token } };
     }
 
-    revalidateFolderViews();
-    return { success: true, data: { token: updated.share_token } };
+    // No row updated: another request stored a token first, or the folder is
+    // gone. Return the stored token so both callers get the same link.
+    const [again] = await db
+      .select({ share_token: folders.share_token })
+      .from(folders)
+      .where(and(eq(folders.id, id), eq(folders.user_id, userId)))
+      .limit(1);
+
+    if (!again) {
+      return { success: false, error: "Folder not found" };
+    }
+    if (!again.share_token) {
+      return { success: false, error: "Failed to create the share link" };
+    }
+
+    return { success: true, data: { token: again.share_token } };
   } catch (error) {
     if (errorCode(error) === "42703") {
       return { success: false, error: SHARING_UNAVAILABLE };

@@ -131,9 +131,10 @@ export function languageForName(name: string): SupportedLanguage {
   // Checked before the extension: `Dockerfile` has none (and `prod.Dockerfile`
   // should still be a Dockerfile below, so both spellings are handled).
   const whole = name.trim().toLowerCase();
-  const byName = LANGUAGE_BY_FILENAME[whole];
-  if (byName) {
-    return byName;
+  // Own properties only: `constructor` / `__proto__` are inherited from Object
+  // and would otherwise come back as a function or an object.
+  if (Object.hasOwn(LANGUAGE_BY_FILENAME, whole)) {
+    return LANGUAGE_BY_FILENAME[whole];
   }
 
   const extension = extensionOf(name);
@@ -142,7 +143,9 @@ export function languageForName(name: string): SupportedLanguage {
     return "plaintext";
   }
 
-  return LANGUAGE_BY_EXTENSION[extension] ?? "plaintext";
+  return Object.hasOwn(LANGUAGE_BY_EXTENSION, extension)
+    ? LANGUAGE_BY_EXTENSION[extension]
+    : "plaintext";
 }
 
 /**

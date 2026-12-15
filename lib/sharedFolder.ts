@@ -67,8 +67,10 @@ export async function resolveShareToken(token: string): Promise<SharedTarget | n
     if (errorCode(error) === "42703") {
       return null;
     }
+    // A real failure is not "unknown link": let the caller's error boundary
+    // handle it instead of serving a misleading 404.
     console.error("Error resolving share token:", error);
-    return null;
+    throw error;
   }
 }
 
@@ -102,7 +104,7 @@ export async function readSharedFile(
     return row ?? null;
   } catch (error) {
     console.error("Error reading shared file:", error);
-    return null;
+    throw error;
   }
 }
 
@@ -205,6 +207,6 @@ export async function getSharedFolder(token: string): Promise<SharedFolder | nul
       return null;
     }
     console.error("Error reading shared folder:", error);
-    return null;
+    throw error;
   }
 }

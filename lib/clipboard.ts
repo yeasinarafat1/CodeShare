@@ -10,12 +10,14 @@ export async function copyText(text: string): Promise<boolean> {
     // fall through to the prompt
   }
 
+  // The prompt is a manual fallback, not a successful clipboard write: callers
+  // only show "Copied" feedback when writeText above actually succeeded.
   try {
     window.prompt('Copy this link:', text);
-    return true;
   } catch {
-    return false;
+    // Nothing left to try.
   }
+  return false;
 }
 
 /** Absolute URL on this origin for a same-site path. */

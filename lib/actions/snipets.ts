@@ -500,7 +500,16 @@ export async function updateSnippet(
       const nextFolder =
         patch.folder_id !== undefined ? patch.folder_id : current.folder_id;
 
-      if (await nameTaken(userId, nextFolder, nextTitle, id)) {
+      // Only a real rename or move can collide. Editing code on a row that
+      // already shares its name with a legacy duplicate must still save.
+      const titleChanged =
+        nextTitle.trim().toLowerCase() !== current.title.trim().toLowerCase();
+      const folderChanged = nextFolder !== current.folder_id;
+
+      if (
+        (titleChanged || folderChanged) &&
+        (await nameTaken(userId, nextFolder, nextTitle, id))
+      ) {
         return { success: false, error: NAME_TAKEN };
       }
     }
@@ -660,6 +669,15 @@ export async function getSavedSnippetsWithDetails(): Promise<ActionResult<Snippe
 }
 
 /**
+ * LIKE pattern for a literal substring: backslash, `%` and `_` are escaped
+ * first (the replacement string is a real backslash followed by `$&`, i.e. the
+ * matched character; "\$&" alone would be a no-op).
+ */
+function likePattern(term: string): string {
+  return `%${term.replace(/[\\%_]/g, "\\$&")}%`;
+}
+
+/**
  * Universal search, part one: the user's snippets whose title or code contains
  * `q`. Wildcards in the query are escaped so "%" and "_" match literally.
  */
@@ -674,7 +692,7 @@ export async function searchSnippets(q: string): Promise<ActionResult<Snippet[]>
     return { success: true, data: [] };
   }
 
-  const pattern = `%${term.replace(/[\%_]/g, "\$&")}%`;
+  const pattern = likePattern(term);
 
   try {
     const rows = await db
@@ -708,7 +726,7 @@ export async function searchFolders(q: string): Promise<ActionResult<FolderNode[
     return { success: true, data: [] };
   }
 
-  const pattern = `%${term.replace(/[\%_]/g, "\$&")}%`;
+  const pattern = likePattern(term);
 
   try {
     const rows = await db
