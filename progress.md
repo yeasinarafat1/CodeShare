@@ -36,9 +36,19 @@ subtree delete, Save + Ctrl/Cmd+S, unsaved guard, mobile drawer). `/snippets` an
 'plaintext'`) is generated but **not applied** — any file with an unknown extension fails until it is.
 Applying it needs its own approval.
 
+**Task 7 done — Codebase opens on the project list.** Branch `feat/projects` (off `feat/home-tabs`), not
+pushed. `/?tab=codebase` lists one card per project (a root folder: counts, rename, **delete after typing
+the project name**, New project tile); `?project=<uuid>` opens the VS Code layout scoped to that project,
+where a file may now sit at the project root. No schema change. `tsc` 0, `lint` 0, `build` 0, tree helpers
+proved with a throwaway node script (15/15), signed-out URLs still redirect to sign-in. Sharing note added to
+the project list, the workspace header and `README.md` (anyone with a file's link can view it).
+
 ## Next step
 
-0. **Signed-in walk of Task 5** (no credentials here): create folder → nested folder → new `index.ts` → edit →
+0. **Signed-in walk of Task 7** (no credentials here): project cards, open a project, New project / rename /
+typed delete, file at the project root, Back to projects with unsaved edits, `?file=` from another project
+ignored. Then the Task 5 walk and `migrate` for `0003` (`plaintext`).
+1. **Signed-in walk of Task 5** (no credentials here): create folder → nested folder → new `index.ts` → edit →
 Ctrl+S → reload; rename a file so its extension changes; delete a folder and check the counts match what
 vanished; open the drawer at ~390px; trigger the unsaved-changes prompt. Then decide on
 `migrate` for `0003` (`plaintext`).
@@ -148,6 +158,13 @@ Open items the user can pick up:
   "Production Keys are only allowed for domain codeshare.arafatlab.bond".
 
 ## Done
+
+### 2026-12-14 — Task 7: Projects (Codebase = project list → workspace)
+A project is a root folder (no migration). `lib/codebase.ts`: `projectTree()`/`listProjects()`/`projectOfFile()`
+replace `buildTree`; `app/page.tsx` gates `?project=` (UUID) and `?file=` (must belong to that project);
+`components/ProjectList.tsx` is new; workspace/explorer are scoped to the project and allow files at its root;
+delete asks for the typed project name; sharing note in UI + README. Verified: tsc/lint/build, throwaway node
+script (15/15 assertions, deleted), signed-out redirects. Not verified: signed-in walk.
 
 ### 2026-12-14 — Task 5: Home tabs (Snippets / Codebase)
 Home split into two tabs with the tree + Monaco codebase; new slim `listSnippetTree()` (no `code`), per-folder
