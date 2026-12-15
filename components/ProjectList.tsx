@@ -242,8 +242,8 @@ const ProjectList: React.FC<ProjectListProps> = ({ projects, notice }) => {
       ) : null}
 
       <p className="mt-8 text-xs text-gray-500">
-        Anyone with a file&apos;s link can view it. Projects keep your files organised; they do not make them
-        private.
+        Anyone with a file&apos;s link can view it, and a shared folder link lets whoever holds it read the
+        files inside. Projects keep your files organised; they do not make them private.
       </p>
 
       {menu ? (

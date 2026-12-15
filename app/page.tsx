@@ -287,7 +287,7 @@ const CodebaseView = async ({ project, slug }: { project?: string; slug?: string
           <SearchBox tab="codebase" compact />
           <ShareButton projectId={tree.id} projectName={tree.name} />
           <span className="hidden text-xs text-gray-500 lg:inline">
-            Anyone with a file&apos;s link can view it
+            Anyone with the link can read this project
           </span>
         </div>
       </div>

@@ -77,9 +77,20 @@ Share button in the project bar. `tsc` 0, `lint` 0, `build` 0.
 `folders_share_token_unique`, 11 rows in `drizzle.__drizzle_migrations` (newest `1797364661690`), data
 intact (41 snippets, 3 folders, 0 shared). Folder sharing and `/share/<token>` are live.
 
+**Task 10 done — `/share/<token>` is a read-only VS Code view.** Branch `feat/shared-vscode-view` (off
+`feat/share-and-search`), not pushed, no schema change. `resolveShareToken`/`readSharedFile` in
+`lib/sharedFolder.ts`, one public action `readSharedFile(token, slug)` in `lib/actions/share.ts`, new
+`SharedTree` + `SharedWorkspace` (read-only Monaco, no Save/Ctrl+S/menus, none of the write components
+imported), share page renders the viewer and server-reads `?file=`, wording now says a link lets anyone read
+the files. `tsc` 0, `lint` 0, `build` 0; verified signed-out with a temp token: names render, no code until a
+file is opened, out-of-subtree `?file=` ignored, clearing the token gives the 404 boundary (that temp token
+replaced the earlier manual test link — tell the user to press Share again).
+
 ## Next step
 
-0. **Signed-in walk of Task 9**: icons in the tree, Share a file (copies `/snippets/<slug>`), Share a folder
+0. **Signed-in walk of Task 10**: press Share on a project, open the link signed-out, expand folders, click a
+file, confirm Monaco is read-only and there is no Save / `…` menu, then Revoke.
+1. **Signed-in walk of Task 9**: icons in the tree, Share a file (copies `/snippets/<slug>`), Share a folder
 then open the copied `/share/<token>`, Revoke, and `/?q=` search (all migrations are applied now).
 1. **Signed-in walk of Task 8**: the `…` / right-click menu near the bottom and right edges, double-click
 rename, the taller editor, and a new file in one of the new languages (e.g. `main.lua`, `Dockerfile`, `notes.txt`).
@@ -196,6 +207,14 @@ Open items the user can pick up:
   "Production Keys are only allowed for domain codeshare.arafatlab.bond".
 
 ## Done
+
+### 2026-12-14 — Task 10: read-only VS Code view for shared folders
+`/share/<token>` now renders `SharedTree` + `SharedWorkspace` (read-only tree + `EditorWrapper readOnly`,
+same `--ws-top`/`--ws-chrome` frame and drawer), code per file via the token-scoped action `readSharedFile`
+(`lib/actions/share.ts` → `lib/sharedFolder.ts`), `?file=` deep links, wording updated in README/UI. Verified:
+tsc/lint/build 0, grep proves no write component/action is imported, signed-out curl checks with a temporary
+token (names only on the tree, code with `?file=`, outside slug ignored, cleared token 404s). Not verified:
+real browser interaction.
 
 ### 2026-12-14 — Task 9: icons, universal search, share links
 `LanguageIcon` (public/asset/icon SVGs + monogram fallback) wired into explorer, pane files and `SnipetCard`;

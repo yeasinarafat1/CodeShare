@@ -114,11 +114,12 @@ visible only to their owner, but the code of any single file is one slug away fo
 Do not put secrets in a snippet you would not paste into a chat.
 
 **Sharing a folder** (`…` on a folder or project, or the Share button in the project bar) creates a random
-32-character token and copies `/share/<token>`. That page is public and read-only: it shows the folder's name,
-its subfolder names and its file names — **not** the code inline, no owner and no ids; each file links to its
-own `/snippets/<slug>` page. The link covers everything nested inside the shared folder. **Revoke link**
-clears the token and the old URL starts returning 404. Share links are `noindex` and are not shown anywhere
-else.
+32-character token and copies `/share/<token>`. That page is a **read-only Codebase view**: the same file
+tree and Monaco editor, with every modification absent — no create, rename, delete, save or share controls,
+and the editor will not take edits. Anyone with the link can read the code of the files inside the folder and
+everything nested below it, but no owner, id or email is ever sent to the page. `?file=<slug>` opens one
+file directly. **Revoke link** clears the token and the old URL starts returning 404. Share links are
+`noindex` and are not shown anywhere else.
 
 **Universal search** (`/?q=…`, the box in the home header) is owner-scoped: it matches snippets by title or
 code and folders by name, never another user's rows.
