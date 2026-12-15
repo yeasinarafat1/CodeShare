@@ -578,3 +578,131 @@ export async function moveSnippet(
     return { success: false, error: "Failed to move snippet" };
   }
 }
+
+// --- Sharing -----------------------------------------------------------------
+//
+// A folder share is a bearer capability: 128 random bits in hex, stored on the
+// folder, clearing it revokes the link. The public read lives in
+// lib/sharedFolder.ts — this module only writes the token, owner-scoped.
+
+const SHARING_UNAVAILABLE = "Sharing is not available yet — the database update is pending.";
+
+/** 32 lowercase hex chars (a UUID without its dashes). */
+function newShareToken(): string {
+  return crypto.randomUUID().replace(/-/g, "");
+}
+
+/** Returns the folder's share token, creating one on first use. */
+export async function createFolderShare(
+  id: string
+): Promise<ActionResult<{ token: string }>> {
+  const userId = await currentUserId();
+  if (!userId) {
+    return { success: false, error: "Not authenticated" };
+  }
+
+  try {
+    if (!isUuid(id)) {
+      return { success: false, error: "Folder not found" };
+    }
+
+    const [folder] = await db
+      .select({ share_token: folders.share_token })
+      .from(folders)
+      .where(and(eq(folders.id, id), eq(folders.user_id, userId)))
+      .limit(1);
+
+    if (!folder) {
+      return { success: false, error: "Folder not found" };
+    }
+    if (folder.share_token) {
+      return { success: true, data: { token: folder.share_token } };
+    }
+
+    const [updated] = await db
+      .update(folders)
+      .set({ share_token: newShareToken() })
+      .where(and(eq(folders.id, id), eq(folders.user_id, userId)))
+      .returning({ share_token: folders.share_token });
+
+    if (!updated?.share_token) {
+      return { success: false, error: "Folder not found" };
+    }
+
+    revalidateFolderViews();
+    return { success: true, data: { token: updated.share_token } };
+  } catch (error) {
+    if (errorCode(error) === "42703") {
+      return { success: false, error: SHARING_UNAVAILABLE };
+    }
+    console.error("Error creating folder share:", error);
+    return { success: false, error: "Failed to create the share link" };
+  }
+}
+
+/** The current token, or null when the folder is not shared. */
+export async function getFolderShare(
+  id: string
+): Promise<ActionResult<{ token: string | null }>> {
+  const userId = await currentUserId();
+  if (!userId) {
+    return { success: false, error: "Not authenticated" };
+  }
+
+  try {
+    if (!isUuid(id)) {
+      return { success: false, error: "Folder not found" };
+    }
+
+    const [folder] = await db
+      .select({ share_token: folders.share_token })
+      .from(folders)
+      .where(and(eq(folders.id, id), eq(folders.user_id, userId)))
+      .limit(1);
+
+    if (!folder) {
+      return { success: false, error: "Folder not found" };
+    }
+
+    return { success: true, data: { token: folder.share_token ?? null } };
+  } catch (error) {
+    if (errorCode(error) === "42703") {
+      return { success: false, error: SHARING_UNAVAILABLE };
+    }
+    console.error("Error reading folder share:", error);
+    return { success: false, error: "Failed to read the share link" };
+  }
+}
+
+/** Kills the link: the token is cleared, the old URL becomes a 404. */
+export async function revokeFolderShare(id: string): Promise<ActionResult<null>> {
+  const userId = await currentUserId();
+  if (!userId) {
+    return { success: false, error: "Not authenticated" };
+  }
+
+  try {
+    if (!isUuid(id)) {
+      return { success: false, error: "Folder not found" };
+    }
+
+    const [updated] = await db
+      .update(folders)
+      .set({ share_token: null })
+      .where(and(eq(folders.id, id), eq(folders.user_id, userId)))
+      .returning({ id: folders.id });
+
+    if (!updated) {
+      return { success: false, error: "Folder not found" };
+    }
+
+    revalidateFolderViews();
+    return { success: true, data: null };
+  } catch (error) {
+    if (errorCode(error) === "42703") {
+      return { success: false, error: SHARING_UNAVAILABLE };
+    }
+    console.error("Error revoking folder share:", error);
+    return { success: false, error: "Failed to revoke the share link" };
+  }
+}

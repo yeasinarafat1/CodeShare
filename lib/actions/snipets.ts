@@ -1,13 +1,14 @@
 "use server";
 
 import { auth } from "@clerk/nextjs/server";
-import { and, desc, eq, isNull, ne, sql } from "drizzle-orm";
+import { and, desc, eq, ilike, isNull, ne, or, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 
 import { db } from "@/db/drizzle";
 import { SavedSnippets, folders, snippets, type Snippet } from "@/db/schema";
 import type { PublicSnippet } from "@/app/types";
 import type { CodebaseFile } from "@/lib/codebase";
+import type { FolderNode } from "@/lib/folders";
 import {
   SUPPORTED_LANGUAGES,
   isSupportedLanguage,
@@ -655,5 +656,70 @@ export async function getSavedSnippetsWithDetails(): Promise<ActionResult<Snippe
   } catch (error) {
     console.error("Error fetching saved snippets:", error);
     return { success: false, error: "Failed to fetch saved snippets" };
+  }
+}
+
+/**
+ * Universal search, part one: the user's snippets whose title or code contains
+ * `q`. Wildcards in the query are escaped so "%" and "_" match literally.
+ */
+export async function searchSnippets(q: string): Promise<ActionResult<Snippet[]>> {
+  const userId = await currentUserId();
+  if (!userId) {
+    return { success: false, error: "Not authenticated" };
+  }
+
+  const term = typeof q === "string" ? q.trim() : "";
+  if (term.length < 2) {
+    return { success: true, data: [] };
+  }
+
+  const pattern = `%${term.replace(/[\%_]/g, "\$&")}%`;
+
+  try {
+    const rows = await db
+      .select()
+      .from(snippets)
+      .where(
+        and(
+          eq(snippets.user_id, userId),
+          or(ilike(snippets.title, pattern), ilike(snippets.code, pattern))
+        )
+      )
+      .orderBy(desc(snippets.createdAt))
+      .limit(50);
+
+    return { success: true, data: rows };
+  } catch (error) {
+    console.error("Error searching snippets:", error);
+    return { success: false, error: "Search failed" };
+  }
+}
+
+/** Universal search, part two: folders (projects included) whose name matches. */
+export async function searchFolders(q: string): Promise<ActionResult<FolderNode[]>> {
+  const userId = await currentUserId();
+  if (!userId) {
+    return { success: false, error: "Not authenticated" };
+  }
+
+  const term = typeof q === "string" ? q.trim() : "";
+  if (term.length < 2) {
+    return { success: true, data: [] };
+  }
+
+  const pattern = `%${term.replace(/[\%_]/g, "\$&")}%`;
+
+  try {
+    const rows = await db
+      .select({ id: folders.id, name: folders.name, parent_id: folders.parent_id })
+      .from(folders)
+      .where(and(eq(folders.user_id, userId), ilike(folders.name, pattern)))
+      .limit(50);
+
+    return { success: true, data: rows };
+  } catch (error) {
+    console.error("Error searching folders:", error);
+    return { success: false, error: "Search failed" };
   }
 }

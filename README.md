@@ -113,6 +113,16 @@ projects are an organisation tool, not a privacy boundary: a project, its folder
 visible only to their owner, but the code of any single file is one slug away for anyone holding that link.
 Do not put secrets in a snippet you would not paste into a chat.
 
+**Sharing a folder** (`…` on a folder or project, or the Share button in the project bar) creates a random
+32-character token and copies `/share/<token>`. That page is public and read-only: it shows the folder's name,
+its subfolder names and its file names — **not** the code inline, no owner and no ids; each file links to its
+own `/snippets/<slug>` page. The link covers everything nested inside the shared folder. **Revoke link**
+clears the token and the old URL starts returning 404. Share links are `noindex` and are not shown anywhere
+else.
+
+**Universal search** (`/?q=…`, the box in the home header) is owner-scoped: it matches snippets by title or
+code and folders by name, never another user's rows.
+
 ---
 
 ## ⚙️ Getting started

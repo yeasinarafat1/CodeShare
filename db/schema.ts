@@ -36,6 +36,9 @@ export const folders = pgTable(
     name_key: varchar("name_key", { length: 100 }).generatedAlwaysAs(
       sql`lower(btrim("name"))`
     ),
+    // Bearer capability for a public read-only listing of this subtree. Null =
+    // not shared. 32 hex chars (128 random bits), set and cleared from the UI.
+    share_token: varchar("share_token", { length: 64 }),
     createdAt: timestamp("created_at").notNull().defaultNow(),
   },
   (table) => [
@@ -47,6 +50,8 @@ export const folders = pgTable(
     unique("folders_user_parent_name_unique")
       .on(table.user_id, table.parent_id, table.name_key)
       .nullsNotDistinct(),
+    // Many folders can be unshared (null); a token must be unique.
+    unique("folders_share_token_unique").on(table.share_token),
     foreignKey({
       columns: [table.parent_id, table.user_id],
       foreignColumns: [table.id, table.user_id],
