@@ -187,3 +187,8 @@ not applied.**
   taller/wider editor, double-click rename. No credentials here.
 - Files whose language is one of the new values (or `plaintext`) fail server-side until `drizzle-kit migrate`
   applies `0003` + `0004` — that is the expected gate, not a code error.
+
+**Follow-up (same day):** `0003` and `0004` were applied to the production database with
+`npx drizzle-kit migrate` after the user approved it. Verified afterwards: enum `language` has 35 values
+(`plaintext` + all 14 new ones present), `drizzle.__drizzle_migrations` has 10 rows (newest `1797362730170` =
+0004), a second `migrate` applied nothing, and the data is intact (40 snippets, 3 folders, 0 saved).

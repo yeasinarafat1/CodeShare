@@ -53,18 +53,23 @@ style with real spaces and `calc(100vh - 26rem)` for the editor.
 **Still open:** `0003` (`plaintext`) has **not** been applied — the enum still has 20 values, so a file with
 an unknown extension (e.g. `notes.txt`) still fails. Needs "approve migrate 0003".
 
-**Task 8 done — row menu fixed, bigger canvas, 14 more languages.** Branch `fix/codebase-ux` (off
-`feat/projects`), not pushed. `RowMenu` is a portal with viewport clamping; project view is a compact bar +
-full-width workspace sized by `--ws-top` / `--ws-chrome`; double-click on a tree row starts rename; `lua,
-dart, scala, r, perl, clojure, elixir, fsharp, xml, scss, less, powershell, dockerfile, graphql` added (with
-`.mdx` → markdown). `migrations/0004_clean_gunslinger.sql` generated, **not applied** — so `0003` + `0004`
-both still wait for a `migrate` approval. `tsc` 0, `lint` 0, `build` 0, language mapping 27/27 via a
-throwaway node script.
+**Task 8 done — row menu fixed, bigger canvas, 14 more languages — and the migrations are applied.**
+Branch `fix/codebase-ux` (off `feat/projects`), not pushed. `RowMenu` is a portal with viewport clamping;
+project view is a compact bar + full-width workspace sized by `--ws-top` / `--ws-chrome`; double-click on a
+tree row starts rename; `lua, dart, scala, r, perl, clojure, elixir, fsharp, xml, scss, less, powershell,
+dockerfile, graphql` added (with `.mdx` → markdown). `tsc` 0, `lint` 0, `build` 0, language mapping 27/27
+via a throwaway node script.
+
+**`0003` + `0004` are now applied to the production database** (user approved `migrate` on 2026-12-14):
+`npx drizzle-kit migrate` ran twice — the second run applied nothing. Enum `language` has **35** values
+(20 + `plaintext` + the 14 new ones), `drizzle.__drizzle_migrations` has 10 rows (newest `1797362730170` =
+0004), and data is intact (40 snippets, 3 folders, 0 saved). Creating `.txt` / `.lua` / `Dockerfile` files
+should work now.
 
 ## Next step
 
 0. **Signed-in walk of Task 8**: the `…` / right-click menu near the bottom and right edges, double-click
-rename, the taller editor, and the new languages (after `approve migrate 0003 + 0004`).
+rename, the taller editor, and a new file in one of the new languages (e.g. `main.lua`, `Dockerfile`, `notes.txt`).
 1. **Signed-in walk of Task 7** (no credentials here): project cards, open a project, New project / rename /
 typed delete, file at the project root, Back to projects with unsaved edits, `?file=` from another project
 ignored. Then the Task 5 walk and `migrate` for `0003` (`plaintext`).
