@@ -66,9 +66,21 @@ via a throwaway node script.
 0004), and data is intact (40 snippets, 3 folders, 0 saved). Creating `.txt` / `.lua` / `Dockerfile` files
 should work now.
 
+**Task 9 done — language icons, universal search, folder sharing.** Branch `feat/share-and-search` (off
+`fix/codebase-ux`), not pushed. `LanguageIcon` shows the svgrepo SVGs (monogram fallback for c/dart/r/elixir/
+plaintext) in tree rows, root files and snippet cards; `searchSnippets`/`searchFolders` behind `/?q=` with the
+header `SearchBox`; `folders.share_token` + `createFolderShare`/`getFolderShare`/`revokeFolderShare`, a public
+`/share/[token]` list (names only, `noindex`), Share/Revoke in the folder `…` menu, Share on files, and a
+Share button in the project bar. `tsc` 0, `lint` 0, `build` 0.
+
+**`0005` is generated, NOT applied** — folder sharing answers "Sharing is not available yet" and
+`/share/<token>` 404s until `approve migrate 0005`.
+
 ## Next step
 
-0. **Signed-in walk of Task 8**: the `…` / right-click menu near the bottom and right edges, double-click
+0. **Signed-in walk of Task 9** + decide on `migrate 0005`: icons in the tree, Share a file (copies
+`/snippets/<slug>`), Share a folder then open the copied `/share/<token>`, Revoke, and `/?q=` search.
+1. **Signed-in walk of Task 8**: the `…` / right-click menu near the bottom and right edges, double-click
 rename, the taller editor, and a new file in one of the new languages (e.g. `main.lua`, `Dockerfile`, `notes.txt`).
 1. **Signed-in walk of Task 7** (no credentials here): project cards, open a project, New project / rename /
 typed delete, file at the project root, Back to projects with unsaved edits, `?file=` from another project
@@ -183,6 +195,13 @@ Open items the user can pick up:
   "Production Keys are only allowed for domain codeshare.arafatlab.bond".
 
 ## Done
+
+### 2026-12-14 — Task 9: icons, universal search, share links
+`LanguageIcon` (public/asset/icon SVGs + monogram fallback) wired into explorer, pane files and `SnipetCard`;
+`searchSnippets`/`searchFolders` + `SearchBox` + `?q=` results view; `folders.share_token` (+ migration 0005,
+not applied), share actions, `lib/sharedFolder.ts` public read, `app/share/[token]` page, `ShareButton`, menu
+Share/Revoke entries. Verified: tsc/lint/build 0, signed-out `?q` redirects and `/share/*` 404 body. Not
+verified: signed-in flows; `0005` not applied.
 
 ### 2026-12-14 — Task 8: RowMenu portal, bigger canvas, 14 languages
 `components/RowMenu.tsx` (portal + clamp/flip) replaces the inline fixed menus in the explorer and project

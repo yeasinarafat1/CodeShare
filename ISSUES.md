@@ -49,6 +49,13 @@ Newest first inside each section. The maintenance rules live in `AGENTS.md` Rule
 
 ## Resolved
 
+### 2026-12-14 — `/share/<token>` answers HTTP 200 while rendering the 404 page
+- **Symptom:** `curl -o /dev/null -w "%{http_code}" /share/<unknown-token>` → `200`, although the body is the not-found boundary ("could not be found").
+- **Cause:** the root layout wraps `<Navbar/>` in a `Suspense` boundary, so Next flushes the shell (and the status line) before the page's `getSharedFolder()` resolves; the later `notFound()` can only swap the streamed body.
+- **Fix:** none needed for the browser (it shows the 404 page). Noted so nobody reads 200 as "the page rendered the folder" — check the body or the `not-found` marker instead.
+- **Verified:** `curl -D-` shows 200 with `x-clerk-auth-status: signed-out` and the body holds 7× `404` / `could not be found`; dev log clean.
+- **Where:** `app/share/[token]/page.tsx`, `app/layout.tsx` (Navbar Suspense from Task 5).
+
 ### 2026-12-14 — The `…` rename/delete menu opened in the wrong place
 - **Symptom:** the row menu appeared offset from the button or clipped, not under the cursor, especially next to the sidebar.
 - **Cause:** the menu was `position: fixed` at `clientX/clientY` but rendered inside `<aside className="fixed … md:translate-x-0">`. A `transform` makes an element the **containing block for fixed descendants**, so the coordinates were measured from the sidebar, not the viewport; nothing clamped it either.
