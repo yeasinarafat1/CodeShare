@@ -34,6 +34,8 @@ losing track of old solutions.
 
 - **Personal library** — your snippets, newest first, with edit and delete.
 - **Shareable links** — every snippet gets a slug; `/snippets/<slug>` opens for anyone, no account needed.
+- **Projects** — the Codebase tab lists one card per project (a top-level folder); opening one gives a
+  VS Code-style explorer and editor for the files inside it.
 - **Save for later** — bookmark someone else's snippet; a bookmark can only be added once.
 - **Monaco editor** — the editor behind VS Code, in dark mode, with copy and download.
 - **20 languages** — JavaScript, TypeScript, Python, Java, C, C++, C#, Go, Rust, PHP, Ruby, Swift,
@@ -100,8 +102,16 @@ Every Server Action is a public endpoint, so each one:
 - validates input at runtime against an allow-list of fields (`title`, `language`, `code`) before
   anything reaches the database.
 
-Route protection lives in `proxy.ts`: `/sign-in`, `/sign-up` and the shared snippet view
-(`/snippets/<slug>`, one segment only) are public; everything else requires a session.
+Every page calls `auth.protect()` itself before it reads anything, and every Server Action checks the
+session in its own query — there is no path-matching auth layer (`clerkMiddleware()` only supplies the
+session).
+
+### Sharing and visibility
+
+**Anyone with a file's link can view it.** Every snippet has a public read page at `/snippets/<slug>`, so
+projects are an organisation tool, not a privacy boundary: a project, its folders and its file names are
+visible only to their owner, but the code of any single file is one slug away for anyone holding that link.
+Do not put secrets in a snippet you would not paste into a chat.
 
 ---
 

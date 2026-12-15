@@ -5,6 +5,7 @@ import { auth } from '@clerk/nextjs/server';
 import HomeTabs from '@/components/HomeTabs';
 import SnipetCard from '@/components/SnipetCard';
 import CodebaseWorkspace from '@/components/CodebaseWorkspace';
+import ProjectList from '@/components/ProjectList';
 import { listFolders } from '@/lib/actions/folders';
 import {
   getAllSnippets,
@@ -12,7 +13,7 @@ import {
   getSnippetForEdit,
   listSnippetTree,
 } from '@/lib/actions/snipets';
-import { buildTree, toOpenFile } from '@/lib/codebase';
+import { listProjects, projectOfFile, projectTree, toOpenFile } from '@/lib/codebase';
 
 // Session-scoped page: never prerender it against a missing session.
 export const dynamic = 'force-dynamic';
@@ -20,18 +21,21 @@ export const dynamic = 'force-dynamic';
 export const metadata = { title: 'CodeShare' };
 
 interface PageProps {
-  searchParams: Promise<{ tab?: string; file?: string }>;
+  searchParams: Promise<{ tab?: string; file?: string; project?: string }>;
 }
 
-// Same shape the actions use; a slug from the URL is validated before any query.
+// Same shapes the actions use: both values from the URL are validated before
+// any query runs.
 const SLUG_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const HomePage = async ({ searchParams }: PageProps) => {
   // Resource-based auth check: no session means a redirect to sign-in before
   // anything is fetched.
   await auth.protect();
 
-  const { tab, file } = await searchParams;
+  const { tab, file, project } = await searchParams;
   const activeTab = tab === 'codebase' ? 'codebase' : 'snippets';
 
   return (
@@ -40,12 +44,12 @@ const HomePage = async ({ searchParams }: PageProps) => {
         <h1 className="text-4xl md:text-5xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-blue-400 via-purple-400 to-pink-400">
           Where your ideas take shape.
         </h1>
-        <p className="text-gray-400 mt-3">Loose snippets, saved snippets, and your folder tree.</p>
+        <p className="text-gray-400 mt-3">Loose snippets, saved snippets, and your projects.</p>
       </header>
 
       <HomeTabs active={activeTab} />
 
-      {activeTab === 'snippets' ? <SnippetsTab /> : <CodebaseTab slug={file} />}
+      {activeTab === 'snippets' ? <SnippetsTab /> : <CodebaseTab project={project} slug={file} />}
     </div>
   );
 };
@@ -110,22 +114,49 @@ const SnippetsTab = async () => {
   );
 };
 
-/** The tree and the editor. Code is fetched only for the file in the URL. */
-const CodebaseTab = async ({ slug }: { slug?: string }) => {
+/**
+ * Codebase tab: no `project` = the project list; with one = the tree and editor
+ * for that project. Code is fetched only for the file in the URL, and only when
+ * that file really lives inside the open project.
+ */
+const CodebaseTab = async ({ project, slug }: { project?: string; slug?: string }) => {
   const foldersResult = await listFolders();
   const folders = foldersResult.success && foldersResult.data ? foldersResult.data : [];
 
-  const treeResult = await listSnippetTree();
-  const tree = buildTree(folders, treeResult.success && treeResult.data ? treeResult.data : []);
+  const filesResult = await listSnippetTree();
+  const files = filesResult.success && filesResult.data ? filesResult.data : [];
 
-  const initialFile =
+  const projects = listProjects(folders, files);
+
+  const tree =
+    project && UUID_PATTERN.test(project) ? projectTree(folders, files, project) : null;
+
+  if (!tree) {
+    // A missing, foreign or deleted project is indistinguishable from no project
+    // at all: same list, one neutral line of text.
+    return (
+      <ProjectList
+        projects={projects}
+        notice={project ? 'That project is gone. Pick another one.' : null}
+      />
+    );
+  }
+
+  const opened =
     slug && SLUG_PATTERN.test(slug) ? await getSnippetForEdit(slug) : { success: false as const };
+
+  // A hand-edited ?file= must not pull a file out of another project.
+  const initialFile =
+    opened.success && projectOfFile(folders, opened.data) === tree.id
+      ? toOpenFile(opened.data)
+      : null;
 
   return (
     <CodebaseWorkspace
-      tree={tree}
+      project={{ id: tree.id, name: tree.name }}
+      root={tree}
       folders={folders.map(({ id, name, parent_id }) => ({ id, name, parent_id }))}
-      initialFile={initialFile.success ? toOpenFile(initialFile.data) : null}
+      initialFile={initialFile}
     />
   );
 };
