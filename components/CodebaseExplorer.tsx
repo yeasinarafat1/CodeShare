@@ -170,6 +170,8 @@ const CodebaseExplorer: React.FC<ExplorerProps> = ({
     }
 
     const language = languageForName(name);
+    let created: string | null = null;
+
     const ok = await run(async () => {
       const result = await createSnippet({
         title: name,
@@ -178,12 +180,19 @@ const CodebaseExplorer: React.FC<ExplorerProps> = ({
         code: LANGUAGE_SNIPPETS[language],
         folder_id: parentId,
       });
-      return result.success ? null : result.error;
+      if (!result.success) {
+        return result.error;
+      }
+      created = result.data.slug;
+      return null;
     });
 
     if (ok) {
       setCreating(null);
-      onTreeChange();
+      // Open what was just created so the buffer is ready to type in.
+      if (created) {
+        onOpen(created);
+      }
     }
   };
 
@@ -243,44 +252,6 @@ const CodebaseExplorer: React.FC<ExplorerProps> = ({
     setMenu({ x: event.clientX, y: event.clientY, target });
   };
 
-  const inlineInput = (
-    placeholder: string,
-    initial: string,
-    onSubmit: (value: string) => void,
-    onCancel: () => void,
-    indent: number
-  ) => (
-    <div className="py-0.5" style={{ paddingLeft: indent * 14 + 20 }}>
-      <input
-        autoFocus
-        defaultValue={initial}
-        placeholder={placeholder}
-        disabled={working}
-        onClick={(event) => event.stopPropagation()}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter') {
-            const value = event.currentTarget.value.trim();
-            if (value) {
-              onSubmit(value);
-            }
-          }
-          if (event.key === 'Escape') {
-            onCancel();
-          }
-        }}
-        onBlur={(event) => {
-          const value = event.currentTarget.value.trim();
-          if (value && value !== initial) {
-            onSubmit(value);
-          } else {
-            onCancel();
-          }
-        }}
-        className="w-full rounded border border-blue-500/60 bg-gray-950 px-2 py-1 text-sm text-white outline-none"
-      />
-    </div>
-  );
-
   const renderNodes = (nodes: readonly CodebaseNode[], depth: number): React.ReactNode =>
     nodes.map((node) => {
       const isOpen = isExpanded(node.id);
@@ -321,24 +292,39 @@ const CodebaseExplorer: React.FC<ExplorerProps> = ({
             </button>
           </div>
 
-          {isRenaming
-            ? inlineInput(
-                'Folder name',
-                node.name,
-                (value) => submitRename({ kind: 'folder', id: node.id, name: node.name }, value),
-                () => setRenaming(null),
-                depth + 1
-              )
-            : null}
+          {isRenaming ? (
+            <NameInput
+              placeholder="Folder name"
+              initial={node.name}
+              indent={depth + 1}
+              disabled={working}
+              onSubmit={(value) =>
+                submitRename({ kind: 'folder', id: node.id, name: node.name }, value)
+              }
+              onCancel={() => setRenaming(null)}
+            />
+          ) : null}
 
           {isOpen ? (
             <div>
-              {creating?.parentId === node.id && creating.kind === 'folder'
-                ? inlineInput('New folder name', '', (value) => submitFolder(node.id, value), () => setCreating(null), depth + 1)
-                : null}
-              {creating?.parentId === node.id && creating.kind === 'file'
-                ? inlineInput('New file name, e.g. index.ts', '', (value) => submitFile(node.id, value), () => setCreating(null), depth + 1)
-                : null}
+              {creating?.parentId === node.id && creating.kind === 'folder' ? (
+                <NameInput
+                  placeholder="New folder name"
+                  indent={depth + 1}
+                  disabled={working}
+                  onSubmit={(value) => submitFolder(node.id, value)}
+                  onCancel={() => setCreating(null)}
+                />
+              ) : null}
+              {creating?.parentId === node.id && creating.kind === 'file' ? (
+                <NameInput
+                  placeholder="New file name, e.g. index.ts"
+                  indent={depth + 1}
+                  disabled={working}
+                  onSubmit={(value) => submitFile(node.id, value)}
+                  onCancel={() => setCreating(null)}
+                />
+              ) : null}
 
               {renderNodes(node.children, depth + 1)}
 
@@ -378,16 +364,18 @@ const CodebaseExplorer: React.FC<ExplorerProps> = ({
                       </button>
                     </div>
 
-                    {fileRenaming
-                      ? inlineInput(
-                          'File name',
-                          file.title,
-                          (value) =>
-                            submitRename({ kind: 'file', id: file.id, name: file.title }, value),
-                          () => setRenaming(null),
-                          depth + 1
-                        )
-                      : null}
+                    {fileRenaming ? (
+                      <NameInput
+                        placeholder="File name"
+                        initial={file.title}
+                        indent={depth + 1}
+                        disabled={working}
+                        onSubmit={(value) =>
+                          submitRename({ kind: 'file', id: file.id, name: file.title }, value)
+                        }
+                        onCancel={() => setRenaming(null)}
+                      />
+                    ) : null}
                   </div>
                 );
               })}
@@ -470,12 +458,24 @@ const CodebaseExplorer: React.FC<ExplorerProps> = ({
 
       <div className="min-h-0 flex-1 overflow-y-auto px-1 py-1">
         {/* Inline naming at the project root. */}
-        {creating?.parentId === root.id && creating.kind === 'folder'
-          ? inlineInput('New folder name', '', (value) => submitFolder(root.id, value), () => setCreating(null), 0)
-          : null}
-        {creating?.parentId === root.id && creating.kind === 'file'
-          ? inlineInput('New file name, e.g. index.ts', '', (value) => submitFile(root.id, value), () => setCreating(null), 0)
-          : null}
+        {creating?.parentId === root.id && creating.kind === 'folder' ? (
+          <NameInput
+            placeholder="New folder name"
+            indent={0}
+            disabled={working}
+            onSubmit={(value) => submitFolder(root.id, value)}
+            onCancel={() => setCreating(null)}
+          />
+        ) : null}
+        {creating?.parentId === root.id && creating.kind === 'file' ? (
+          <NameInput
+            placeholder="New file name, e.g. index.ts"
+            indent={0}
+            disabled={working}
+            onSubmit={(value) => submitFile(root.id, value)}
+            onCancel={() => setCreating(null)}
+          />
+        ) : null}
 
         {root.files.map((file) => {
           const fileRenaming = renaming?.kind === 'file' && renaming.id === file.id;
@@ -510,15 +510,18 @@ const CodebaseExplorer: React.FC<ExplorerProps> = ({
                 </button>
               </div>
 
-              {fileRenaming
-                ? inlineInput(
-                    'File name',
-                    file.title,
-                    (value) => submitRename({ kind: 'file', id: file.id, name: file.title }, value),
-                    () => setRenaming(null),
-                    0
-                  )
-                : null}
+              {fileRenaming ? (
+                <NameInput
+                  placeholder="File name"
+                  initial={file.title}
+                  indent={0}
+                  disabled={working}
+                  onSubmit={(value) =>
+                    submitRename({ kind: 'file', id: file.id, name: file.title }, value)
+                  }
+                  onCancel={() => setRenaming(null)}
+                />
+              ) : null}
             </div>
           );
         })}
@@ -612,6 +615,66 @@ const CodebaseExplorer: React.FC<ExplorerProps> = ({
           onConfirm={() => submitDelete(pendingDelete)}
         />
       ) : null}
+    </div>
+  );
+};
+
+/**
+ * The inline naming input used for creation and rename. Enter submits, Escape
+ * cancels, and losing focus submits a changed value (or cancels when it is
+ * empty/unchanged). The `settled` ref makes sure Enter followed by the blur it
+ * causes submits exactly once — otherwise the second call would create a
+ * duplicate and come back as "already exists".
+ */
+const NameInput: React.FC<{
+  placeholder: string;
+  initial?: string;
+  indent: number;
+  disabled?: boolean;
+  onSubmit: (value: string) => void;
+  onCancel: () => void;
+}> = ({ placeholder, initial = '', indent, disabled, onSubmit, onCancel }) => {
+  const settled = React.useRef(false);
+
+  const settle = (raw: string) => {
+    if (settled.current) {
+      return;
+    }
+
+    const value = raw.trim();
+    if (value && value !== initial) {
+      settled.current = true;
+      onSubmit(value);
+      return;
+    }
+
+    if (!value) {
+      settled.current = true;
+      onCancel();
+    }
+  };
+
+  return (
+    <div className="py-0.5" style={{ paddingLeft: indent * 14 + 20 }}>
+      <input
+        autoFocus
+        defaultValue={initial}
+        placeholder={placeholder}
+        disabled={disabled}
+        onClick={(event) => event.stopPropagation()}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') {
+            // Empty stays open: the user is still typing.
+            settle(event.currentTarget.value);
+          }
+          if (event.key === 'Escape') {
+            settled.current = true;
+            onCancel();
+          }
+        }}
+        onBlur={(event) => settle(event.currentTarget.value)}
+        className="w-full rounded border border-blue-500/60 bg-gray-950 px-2 py-1 text-sm text-white outline-none"
+      />
     </div>
   );
 };

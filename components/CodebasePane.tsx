@@ -60,9 +60,10 @@ const CodebasePane: React.FC<PaneProps> = ({
 
           <Link
             href={`/snippets/${file.slug}`}
+            title="The public page for this file - anyone with the link can view it"
             className="hidden items-center gap-1 rounded px-2 py-1 text-xs text-gray-400 hover:bg-white/10 hover:text-white sm:inline-flex"
           >
-            <ExternalLink size={13} /> Open page
+            <ExternalLink size={13} /> Public page
           </Link>
 
           <button

@@ -70,8 +70,15 @@ const CodebaseWorkspace: React.FC<WorkspaceProps> = ({ project, root, folders, i
     setBuffer(next.code);
     setSavedCode(next.code);
     setDrawerOpen(false);
-    window.history.replaceState(null, '', `/?tab=codebase&file=${next.slug}`);
-  }, []);
+    // Keep `project` in the URL: a router.refresh() (Save, tree change) re-renders
+    // this page from its own URL, and without the project id it would fall back
+    // to the project list and close the file the user is editing.
+    window.history.replaceState(
+      null,
+      '',
+      `/?tab=codebase&project=${project.id}&file=${next.slug}`
+    );
+  }, [project.id]);
 
   const save = React.useCallback(async (): Promise<boolean> => {
     if (!file) {
