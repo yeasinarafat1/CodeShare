@@ -42,6 +42,13 @@ Newest first inside each section. The maintenance rules live in `AGENTS.md` Rule
 
 ## Resolved
 
+### 2026-12-14 — LIKE search did not treat % and _ literally
+- **Symptom:** searching `a_` or `50%` behaved like a wildcard match (returned unrelated rows); the intended literal-match escaping was a no-op.
+- **Cause:** the replacement string was written `"\$&"` in TS — `\$` is just `$`, so the replacement was `$&` (reinsert the matched character). Backslashes were never escaped either.
+- **Fix:** one `likePattern()` helper in `lib/actions/snipets.ts`: `term.replace(/[\\%_]/g, "\\$&")` (real backslash + `$&`), used by both `searchSnippets` and `searchFolders`.
+- **Verified:** throwaway node script evaluated the helper extracted from the source: `a_b` → `%a\_b%`, `50%` → `%50\%%`, `c\d` → `%c\\d%`, `plain` → `%plain%` (4/4).
+- **Where:** `lib/actions/snipets.ts` (`likePattern`), Task 11 review fix.
+
 ### 2026-12-14 — Creating a pull request without `gh` (O5)
 - **Symptom:** `gh` is not installed and neither `GITHUB_TOKEN` nor `GH_TOKEN` is set; the compare page needed a human click.
 - **Cause:** the only GitHub credential on the machine is the one Git Credential Manager hands to `git push` — there is no CLI or env token.

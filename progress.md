@@ -2,33 +2,35 @@
 
 ## Current status
 
-**PR #3 is open: https://github.com/yeasinarafat1/CodeShare/pull/3** — 33 commits ahead of `main`, 83 files,
-mergeable clean, base `main` ← head `feat/shared-vscode-view`. The whole task stack is in it (Tasks 4–10).
-`feat/nested-folders` was merged to `main` as PR #2 (`b3fb0f2`), so that work is no longer part of the diff.
-Local `main` was fast-forwarded to `origin/main`.
+**Task 11 done — CodeRabbit findings on PR #3 fixed (24 of 25; F20 skipped).** Branch
+`feat/shared-vscode-view`, no schema change, no new dependency. Every finding was verified against the
+code first; F20 (atomic sibling-name uniqueness) is skipped because it needs a DB unique constraint and a
+migration (separate approval). Fixes: repeated-query normalization + failure states with retry, the
+`SearchBox` → `CodebaseWorkspace` unsaved guard via `lib/navigation.ts`, folder↔file name clashes both
+ways, safe save/load with try/catch/finally, code-only saves, read-only editor while loading, keyed share
+status, `…` double-click, re-armed name input, menu remeasure, URL→input sync, one-char search, atomic
+share token, `updateSnippet` check only on real changes, LIKE escaping, prompt copy returns false,
+own-property language lookups, shared-folder DB errors rethrown. `tsc` 0, `lint` 0, `build` 0,
+helper script 14/14, signed-out curl smoke ok. Details: `task/prompt11.md`.
 
-**Task 10 is done** — `/share/<token>` is a read-only VS Code view: `SharedTree` + `SharedWorkspace`,
-per-file code via the token-scoped action `readSharedFile(token, slug)` in `lib/actions/share.ts` →
-`lib/sharedFolder.ts`, `EditorWrapper readOnly`, no Save / dirty state / Ctrl+S / menus, none of the write
-components or actions imported. `?file=<slug>` opens a file directly. All migrations (`0003`, `0004`,
-`0005`) are applied to the live database (enum `language` = 35 values, history 11 rows).
+**PR #3 is open: https://github.com/yeasinarafat1/CodeShare/pull/3** — base `main` ←
+`feat/shared-vscode-view`, mergeable clean. `feat/nested-folders` was merged to `main` as PR #2, so this
+PR carries only the work above it. All migrations (`0003`–`0005`) are applied to the live database
+(enum `language` = 35 values).
 
-**Verified for the whole branch:** `npx tsc --noEmit` 0, `npm run lint` 0, `npm run build` 0, `/share/[token]`
-stays `ƒ`, signed-out `curl` checks (redirects, public `/snippets/<slug>`, share tree names only until a file
-is opened, out-of-subtree `?file=` ignored, cleared token → 404 boundary), throwaway node scripts for tree and
-language helpers.
-
-**Not verified:** the signed-in browser walk of Tasks 5, 7, 8, 9, 10 (no credentials in this session).
-Dev server on `:3000`, logs `.dev-server.log` / `.build.log` (untracked).
+**Verified for the branch:** tsc/lint/build, signed-out curl checks (redirects, public `/snippets/<slug>`,
+share tree names only until a file is opened, out-of-subtree `?file=` ignored, cleared token → 404
+boundary). **Not verified:** the signed-in browser walk of Tasks 5, 7, 8, 9, 10, 11. Dev server on
+`:3000`, logs `.dev-server.log` / `.build.log` (untracked).
 
 ## Next step
 
-1. **Signed-in browser walk** of the PR branch, in this order: (a) Codebase → open a project → new folder →
-   new file, edit, Ctrl+S, reload; rename by double-click, delete a folder and check the counts; (b) the `…`
-   menu near the bottom/right edges and in the 390px drawer; (c) `/?q=` search; (d) Share on a project,
-   open the link signed-out, expand folders, click files, confirm Monaco is read-only, then Revoke.
-2. Then decide whether to merge PR #3 and deploy (Vercel), and add `CLERK_TELEMETRY_DISABLED=1` to the
-   deployment env if the Clerk boot notice should be gone.
+1. **Signed-in browser walk** of PR #3: (a) Codebase → open a project → new folder → new file, edit, Ctrl+S,
+   reload; rename by double-click, folder delete; (b) `…` menu near edges and in the 390px drawer;
+   (c) `/?q=` search (1 char, 2+ chars, tab click, and with an unsaved buffer); (d) Share a project, open
+   the link signed-out, confirm read-only Monaco, then Revoke; (e) Task 11 interactions: folder named like a
+   sibling file is rejected, editor read-only while a file loads, search dialog when dirty.
+2. Then decide whether to merge PR #3 and deploy, and whether F20 gets its own plan + migration.
 3. Housekeeping: untracked `.dev-server.log` / `.build.log`, two old stashes.
 
 ## Important context
@@ -60,6 +62,16 @@ Dev server on `:3000`, logs `.dev-server.log` / `.build.log` (untracked).
   "Production Keys are only allowed for domain codeshare.arafatlab.bond".
 
 ## Done
+
+### 2026-12-14 — Task 11: CodeRabbit review fixes on PR #3
+24 of 25 PR review comments fixed (F20 atomic uniqueness skipped — needs a migration). New
+`lib/navigation.ts` guard so search cannot drop a dirty buffer; `app/page.tsx` param normalization +
+load-error states with retry; `CodebaseWorkspace/Pane/Explorer` save/load hardening, read-only while
+loading, code-only saves, keyed share status, re-armed name input, dblclick/expand fixes; `ShareButton` and
+`SharedWorkspace` rejection + generation guards; `folders.ts` sibling-file clash + atomic share token;
+`snipets.ts` changed-only name check + fixed LIKE escaping; own-property language lookups; shared-folder DB
+errors rethrown. Verified: tsc/lint/build 0, helper script 14/14, signed-out curl smoke.
+`coderabbit` CLI not installed.
 
 ### 2026-12-14 — PR #3 opened (whole task stack)
 Branch `feat/shared-vscode-view` pushed; PR created through the GitHub API with the credential Git Credential
