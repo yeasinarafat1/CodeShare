@@ -17,6 +17,7 @@ import {
 
 import { createFolder, deleteFolderWithFiles, renameFolder } from '@/lib/actions/folders';
 import type { ProjectSummary } from '@/lib/codebase';
+import RowMenu, { type MenuAnchor, type MenuItem } from '@/components/RowMenu';
 
 interface ProjectListProps {
   projects: ProjectSummary[];
@@ -32,29 +33,11 @@ const ProjectList: React.FC<ProjectListProps> = ({ projects, notice }) => {
 
   const [creating, setCreating] = React.useState(false);
   const [renaming, setRenaming] = React.useState<{ id: string; name: string } | null>(null);
-  const [menu, setMenu] = React.useState<{ x: number; y: number; project: ProjectSummary } | null>(null);
+  const [menu, setMenu] = React.useState<{ anchor: MenuAnchor; project: ProjectSummary } | null>(null);
   const [deleting, setDeleting] = React.useState<ProjectSummary | null>(null);
   const [confirmName, setConfirmName] = React.useState('');
   const [error, setError] = React.useState<string | null>(null);
   const [working, setWorking] = React.useState(false);
-
-  React.useEffect(() => {
-    if (!menu) {
-      return;
-    }
-    const close = () => setMenu(null);
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        close();
-      }
-    };
-    window.addEventListener('click', close);
-    window.addEventListener('keydown', onKey);
-    return () => {
-      window.removeEventListener('click', close);
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [menu]);
 
   const run = async (work: () => Promise<string | null>) => {
     setWorking(true);
@@ -111,8 +94,33 @@ const ProjectList: React.FC<ProjectListProps> = ({ projects, notice }) => {
   const openMenu = (event: React.MouseEvent, project: ProjectSummary) => {
     event.preventDefault();
     event.stopPropagation();
-    setMenu({ x: event.clientX, y: event.clientY, project });
+    // A right-click has no element to anchor to; the `…` button anchors itself.
+    const anchor =
+      event.type === 'contextmenu'
+        ? { x: event.clientX, y: event.clientY }
+        : event.currentTarget.getBoundingClientRect();
+    setMenu({ anchor, project });
   };
+
+  const menuItems: MenuItem[] = menu
+    ? [
+        {
+          label: 'Rename',
+          icon: <Pencil size={14} />,
+          onClick: () => setRenaming({ id: menu.project.id, name: menu.project.name }),
+        },
+        {
+          label: 'Delete…',
+          icon: <Trash2 size={14} />,
+          danger: true,
+          onClick: () => {
+            setDeleting(menu.project);
+            setConfirmName('');
+            setError(null);
+          },
+        },
+      ]
+    : [];
 
   return (
     <div>
@@ -239,34 +247,7 @@ const ProjectList: React.FC<ProjectListProps> = ({ projects, notice }) => {
       </p>
 
       {menu ? (
-        <div
-          className="fixed z-50 w-40 rounded-lg border border-white/10 bg-gray-900 py-1 shadow-2xl"
-          style={{ left: menu.x, top: menu.y }}
-          onClick={(event) => event.stopPropagation()}
-        >
-          <button
-            type="button"
-            onClick={() => {
-              setRenaming({ id: menu.project.id, name: menu.project.name });
-              setMenu(null);
-            }}
-            className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-gray-300 hover:bg-white/5 hover:text-white"
-          >
-            <Pencil size={14} /> Rename
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setDeleting(menu.project);
-              setConfirmName('');
-              setError(null);
-              setMenu(null);
-            }}
-            className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-red-300 hover:bg-red-500/10"
-          >
-            <Trash2 size={14} /> Delete…
-          </button>
-        </div>
+        <RowMenu anchor={menu.anchor} items={menuItems} onClose={() => setMenu(null)} />
       ) : null}
 
       {deleting ? (

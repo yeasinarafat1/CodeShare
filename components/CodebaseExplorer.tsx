@@ -30,6 +30,7 @@ import {
   type CodebaseNode,
 } from '@/lib/codebase';
 import { MAX_FOLDER_DEPTH, type FolderNode } from '@/lib/folders';
+import RowMenu, { type MenuAnchor, type MenuItem } from '@/components/RowMenu';
 
 interface ExplorerProps {
   /** The open project: its own files and subfolders are the tree root. */
@@ -70,7 +71,7 @@ const CodebaseExplorer: React.FC<ExplorerProps> = ({
   const [overrides, setOverrides] = React.useState<Map<string, boolean>>(() => new Map());
   const [creating, setCreating] = React.useState<Creating | null>(null);
   const [renaming, setRenaming] = React.useState<Renaming | null>(null);
-  const [menu, setMenu] = React.useState<{ x: number; y: number; target: Target } | null>(null);
+  const [menu, setMenu] = React.useState<{ anchor: MenuAnchor; target: Target } | null>(null);
   const [pendingDelete, setPendingDelete] = React.useState<Target | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [working, setWorking] = React.useState(false);
@@ -109,24 +110,6 @@ const CodebaseExplorer: React.FC<ExplorerProps> = ({
 
   const setOpen = (id: string, open: boolean) =>
     setOverrides((current) => new Map(current).set(id, open));
-
-  React.useEffect(() => {
-    if (!menu) {
-      return;
-    }
-
-    const close = () => setMenu(null);
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') close();
-    };
-
-    window.addEventListener('click', close);
-    window.addEventListener('keydown', onKey);
-    return () => {
-      window.removeEventListener('click', close);
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [menu]);
 
   const depthOf = (folderId: string | null): number =>
     folderId === null ? -1 : pathTo(folders, folderId).length - 1;
@@ -246,10 +229,27 @@ const CodebaseExplorer: React.FC<ExplorerProps> = ({
     }
   };
 
-  const openMenu = (event: React.MouseEvent, target: Target) => {
+  /** Right-click: anchor to the pointer. */
+  const openMenuAtPointer = (event: React.MouseEvent, target: Target) => {
     event.preventDefault();
     event.stopPropagation();
-    setMenu({ x: event.clientX, y: event.clientY, target });
+    setMenu({ anchor: { x: event.clientX, y: event.clientY }, target });
+  };
+
+  /** The `…` button: anchor to the button itself, not the click point. */
+  const openMenuAtButton = (event: React.MouseEvent, target: Target) => {
+    event.preventDefault();
+    event.stopPropagation();
+    setMenu({ anchor: event.currentTarget.getBoundingClientRect(), target });
+  };
+
+  const startRename = (target: Target) => {
+    if (target.kind === 'folder') {
+      setRenaming({ kind: 'folder', id: target.node.id, name: target.node.name });
+      setOpen(target.node.id, true);
+    } else {
+      setRenaming({ kind: 'file', id: target.file.id, name: target.file.title });
+    }
   };
 
   const renderNodes = (nodes: readonly CodebaseNode[], depth: number): React.ReactNode =>
@@ -262,7 +262,8 @@ const CodebaseExplorer: React.FC<ExplorerProps> = ({
         <div key={node.id}>
           <div
             className={`${rowClass} hover:bg-white/5`}
-            onContextMenu={(event) => openMenu(event, { kind: 'folder', node })}
+            onContextMenu={(event) => openMenuAtPointer(event, { kind: 'folder', node })}
+            onDoubleClick={() => startRename({ kind: 'folder', node })}
           >
             <button
               type="button"
@@ -285,7 +286,7 @@ const CodebaseExplorer: React.FC<ExplorerProps> = ({
             <button
               type="button"
               aria-label={`Actions for ${node.name}`}
-              onClick={(event) => openMenu(event, { kind: 'folder', node })}
+              onClick={(event) => openMenuAtButton(event, { kind: 'folder', node })}
               className={iconButton}
             >
               <MoreHorizontal size={15} />
@@ -340,8 +341,9 @@ const CodebaseExplorer: React.FC<ExplorerProps> = ({
                           : 'text-gray-400 hover:bg-white/5'
                       }`}
                       onContextMenu={(event) =>
-                        openMenu(event, { kind: 'file', file, parentId: node.id })
+                        openMenuAtPointer(event, { kind: 'file', file, parentId: node.id })
                       }
+                      onDoubleClick={() => startRename({ kind: 'file', file, parentId: node.id })}
                     >
                       <button
                         type="button"
@@ -356,7 +358,7 @@ const CodebaseExplorer: React.FC<ExplorerProps> = ({
                         type="button"
                         aria-label={`Actions for ${file.title}`}
                         onClick={(event) =>
-                          openMenu(event, { kind: 'file', file, parentId: node.id })
+                          openMenuAtButton(event, { kind: 'file', file, parentId: node.id })
                         }
                         className={iconButton}
                       >
@@ -425,8 +427,61 @@ const CodebaseExplorer: React.FC<ExplorerProps> = ({
     return walk(root.children) ?? root.id;
   }, [selectedSlug, root]);
 
-  const menuFolder = menu && menu.target.kind === 'folder' ? menu.target.node : null;
-  const menuFile = menu && menu.target.kind === 'file' ? menu.target : null;
+  const menuItems: MenuItem[] = React.useMemo(() => {
+    const target = menu?.target;
+    if (!target) {
+      return [];
+    }
+
+    if (target.kind === 'folder') {
+      return [
+        {
+          label: 'New file',
+          icon: <FilePlus2 size={14} />,
+          onClick: () => {
+            setCreating({ kind: 'file', parentId: target.node.id });
+            setOpen(target.node.id, true);
+          },
+        },
+        {
+          label: 'New folder',
+          icon: <FolderPlus size={14} />,
+          disabled: atDepthLimit(target.node.id),
+          onClick: () => {
+            setCreating({ kind: 'folder', parentId: target.node.id });
+            setOpen(target.node.id, true);
+          },
+        },
+        {
+          label: 'Rename',
+          icon: <Pencil size={14} />,
+          onClick: () => startRename(target),
+        },
+        {
+          label: 'Delete…',
+          icon: <Trash2 size={14} />,
+          danger: true,
+          onClick: () => setPendingDelete(target),
+        },
+      ];
+    }
+
+    return [
+      {
+        label: 'Rename',
+        icon: <Pencil size={14} />,
+        onClick: () => startRename(target),
+      },
+      {
+        label: 'Delete…',
+        icon: <Trash2 size={14} />,
+        danger: true,
+        onClick: () => setPendingDelete(target),
+      },
+    ];
+    // atDepthLimit is derived from `folders`, so it is covered by that dep.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [menu, folders]);
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -489,8 +544,9 @@ const CodebaseExplorer: React.FC<ExplorerProps> = ({
                     : 'text-gray-400 hover:bg-white/5'
                 }`}
                 onContextMenu={(event) =>
-                  openMenu(event, { kind: 'file', file, parentId: root.id })
+                  openMenuAtPointer(event, { kind: 'file', file, parentId: root.id })
                 }
+                onDoubleClick={() => startRename({ kind: 'file', file, parentId: root.id })}
               >
                 <button
                   type="button"
@@ -503,7 +559,9 @@ const CodebaseExplorer: React.FC<ExplorerProps> = ({
                 <button
                   type="button"
                   aria-label={`Actions for ${file.title}`}
-                  onClick={(event) => openMenu(event, { kind: 'file', file, parentId: root.id })}
+                  onClick={(event) =>
+                    openMenuAtButton(event, { kind: 'file', file, parentId: root.id })
+                  }
                   className={iconButton}
                 >
                   <MoreHorizontal size={15} />
@@ -538,72 +596,11 @@ const CodebaseExplorer: React.FC<ExplorerProps> = ({
       </div>
 
       {menu ? (
-        <div
-          className="fixed z-50 w-44 rounded-lg border border-white/10 bg-gray-900 py-1 shadow-2xl"
-          style={{ left: menu.x, top: menu.y }}
-          onClick={(event) => event.stopPropagation()}
-        >
-          {menuFolder ? (
-            <>
-              <MenuItem
-                icon={<FilePlus2 size={14} />}
-                label="New file"
-                onClick={() => {
-                  setCreating({ kind: 'file', parentId: menuFolder.id });
-                  setOpen(menuFolder.id, true);
-                  setMenu(null);
-                }}
-              />
-              <MenuItem
-                icon={<FolderPlus size={14} />}
-                label="New folder"
-                disabled={atDepthLimit(menuFolder.id)}
-                onClick={() => {
-                  setCreating({ kind: 'folder', parentId: menuFolder.id });
-                  setOpen(menuFolder.id, true);
-                  setMenu(null);
-                }}
-              />
-              <MenuItem
-                icon={<Pencil size={14} />}
-                label="Rename"
-                onClick={() => {
-                  setRenaming({ kind: 'folder', id: menuFolder.id, name: menuFolder.name });
-                  setMenu(null);
-                }}
-              />
-              <MenuItem
-                icon={<Trash2 size={14} />}
-                label="Delete…"
-                danger
-                onClick={() => {
-                  setPendingDelete(menu.target);
-                  setMenu(null);
-                }}
-              />
-            </>
-          ) : menuFile ? (
-            <>
-              <MenuItem
-                icon={<Pencil size={14} />}
-                label="Rename"
-                onClick={() => {
-                  setRenaming({ kind: 'file', id: menuFile.file.id, name: menuFile.file.title });
-                  setMenu(null);
-                }}
-              />
-              <MenuItem
-                icon={<Trash2 size={14} />}
-                label="Delete…"
-                danger
-                onClick={() => {
-                  setPendingDelete(menuFile);
-                  setMenu(null);
-                }}
-              />
-            </>
-          ) : null}
-        </div>
+        <RowMenu
+          anchor={menu.anchor}
+          items={menuItems}
+          onClose={() => setMenu(null)}
+        />
       ) : null}
 
       {pendingDelete ? (
@@ -658,6 +655,7 @@ const NameInput: React.FC<{
     <div className="py-0.5" style={{ paddingLeft: indent * 14 + 20 }}>
       <input
         autoFocus
+        onFocus={(event) => event.currentTarget.select()}
         defaultValue={initial}
         placeholder={placeholder}
         disabled={disabled}
@@ -678,26 +676,6 @@ const NameInput: React.FC<{
     </div>
   );
 };
-
-const MenuItem: React.FC<{
-  icon: React.ReactNode;
-  label: string;
-  onClick: () => void;
-  danger?: boolean;
-  disabled?: boolean;
-}> = ({ icon, label, onClick, danger, disabled }) => (
-  <button
-    type="button"
-    disabled={disabled}
-    onClick={onClick}
-    className={`flex w-full items-center gap-2 px-3 py-2 text-left text-sm transition-colors disabled:opacity-40 ${
-      danger ? 'text-red-300 hover:bg-red-500/10' : 'text-gray-300 hover:bg-white/5 hover:text-white'
-    }`}
-  >
-    {icon}
-    {label}
-  </button>
-);
 
 const DeleteDialog: React.FC<{
   target: Target;
