@@ -192,3 +192,8 @@ not applied** — folder sharing and the public share page stay inert until `mig
   the link, search results.
 - The success path of `/share/<token>` needs `0005` applied first; today the missing column correctly makes
   the page a 404.
+
+**Follow-up (same day):** `0005` was applied to the production database after the user approved `migrate`.
+Verified: `folders.share_token varchar(64)` (nullable) exists, `folders_share_token_unique` is present,
+`drizzle.__drizzle_migrations` has 11 rows (newest `1797364661690`), a second `migrate` applied nothing, and
+the data is intact (41 snippets, 3 folders, 0 shared folders). Folder sharing and `/share/<token>` are live.

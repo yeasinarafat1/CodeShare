@@ -73,13 +73,14 @@ header `SearchBox`; `folders.share_token` + `createFolderShare`/`getFolderShare`
 `/share/[token]` list (names only, `noindex`), Share/Revoke in the folder `…` menu, Share on files, and a
 Share button in the project bar. `tsc` 0, `lint` 0, `build` 0.
 
-**`0005` is generated, NOT applied** — folder sharing answers "Sharing is not available yet" and
-`/share/<token>` 404s until `approve migrate 0005`.
+**`0005` is applied** (user ran `migrate` on 2026-12-14): `folders.share_token varchar(64)` nullable +
+`folders_share_token_unique`, 11 rows in `drizzle.__drizzle_migrations` (newest `1797364661690`), data
+intact (41 snippets, 3 folders, 0 shared). Folder sharing and `/share/<token>` are live.
 
 ## Next step
 
-0. **Signed-in walk of Task 9** + decide on `migrate 0005`: icons in the tree, Share a file (copies
-`/snippets/<slug>`), Share a folder then open the copied `/share/<token>`, Revoke, and `/?q=` search.
+0. **Signed-in walk of Task 9**: icons in the tree, Share a file (copies `/snippets/<slug>`), Share a folder
+then open the copied `/share/<token>`, Revoke, and `/?q=` search (all migrations are applied now).
 1. **Signed-in walk of Task 8**: the `…` / right-click menu near the bottom and right edges, double-click
 rename, the taller editor, and a new file in one of the new languages (e.g. `main.lua`, `Dockerfile`, `notes.txt`).
 1. **Signed-in walk of Task 7** (no credentials here): project cards, open a project, New project / rename /
